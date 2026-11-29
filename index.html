@@ -6349,7 +6349,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.53 · 29 Nov 2026';
+const TL_BUILD = 'v14.54 · 29 Nov 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -6900,7 +6900,38 @@ function vTiers(){
   const perTable = per.length ? `<div class="tscroll"><table class="tt tper"><thead><tr><th></th>${per.map(p => `<th class="num" title="${esc(tierDay(p.dt))}">${esc(p.lbl)}</th>`).join('')}${per.length > 1 ? '<th class="num">Change</th>' : ''}</tr></thead>
     <tbody>${perRows.map(r => { const v = per.map(p => perCell(r, p)), dl = v[v.length - 1] - v[0];
       return `<tr class="${r.top ? 'ptop' : ''}"><td>${r.sw ? sw(r.sw) : ''}${esc(r.lbl)}</td>${v.map(x => `<td class="num">${x}</td>`).join('')}${per.length > 1 ? `<td class="num mut">${dl ? (dl > 0 ? '+' : '−') + Math.abs(dl) : '0'}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>` : '<p class="mut small">Shows after the first daily copy.</p>';
-  const perSwitch = `<div class="ttabs sm">${[['week', 'Last 4 weeks'], ['month', 'Monthly']].map(([v, l]) => `<button class="ttab" data-act="tr_per" data-v="${v}" aria-pressed="${TIERS.per === v}">${l}</button>`).join('')}</div>`;
+  const perSwitch = `<div class="ttabs sm">${[['week', 'Week on week'], ['month', 'Month on month']].map(([v, l]) => `<button class="ttab" data-act="tr_per" data-v="${v}" aria-pressed="${TIERS.per === v}">${l}</button>`).join('')}</div>`;
+  // ---- week on week (or month on month): tiers from the last daily copy in each period, P1 production, FOs done ----
+  const isMonth = TIERS.per === 'month', perKey = dt => { if (isMonth) return dt.slice(0, 7); const x = parseD(dt); if (!x) return ''; x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); };
+  const perLbl = k => isMonth ? (parseD(k + '-01') || new Date()).toLocaleDateString('en-GB', { month:'short', year:'2-digit' }) : tierDay(k);
+  const leadNrp = new Set(d.rows.filter(t => /lead/i.test(t.pathway || '')).map(t => t.nrp)), whoN = n => TIERS.who === 'all' || !leadNrp.has(n);
+  const cN = c => !TIERS.center || fNorm(c) === fNorm(TIERS.center);
+  const pkeys = (() => { const out = [], t0 = parseD(d.today) || new Date(); for (let i = isMonth ? 5 : 7; i >= 0; i--){ const x = new Date(t0); if (isMonth){ x.setDate(1); x.setMonth(x.getMonth() - i); } else x.setDate(x.getDate() - 7 * i); out.push(perKey(ymd(x))); } return [...new Set(out)]; })();
+  const lastDay = k => dates.filter(dt => perKey(dt) === k).pop() || '';
+  const inP = (k, dt) => perKey(dt) === k;
+  const newP1 = k => d.changes.filter(c => inP(k, c.date) && c.toTier === 'P1' && c.fromTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
+  const outP1 = k => d.changes.filter(c => inP(k, c.date) && c.fromTier === 'P1' && c.toTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
+  const foN = (k, ai) => (d.fos || []).filter(f => inP(k, f.d) && f.ai === ai && cN(f.c)).length;
+  const tierAt = (k, t) => { const dt = lastDay(k); return dt ? (t === 'No FO' ? d.daily.filter(x => x.date === dt && inC(x.center)).reduce((a, x) => a + (x.noFo || 0), 0) : dayCount(dt, t)) : null; };
+  const wrows = [
+    ...TIER_ORDER.map(t => ({ lbl: `${t} ${TIER_NAMES[t]}`, v: k => tierAt(k, t), top: true, sw: BANDS.find(b => b.t === t).k })),
+    { lbl: 'No FO yet', v: k => tierAt(k, 'No FO'), mut: true },
+    { lbl: 'New into P1', v: newP1, good: true, gap: true }, { lbl: 'Dropped out of P1', v: outP1, bad: true },
+    { lbl: 'FOs by Teacher Leaders / STs', v: k => foN(k, 0), gap: true }, { lbl: 'FOs by AI (TwelveLabs)', v: k => foN(k, 1) } ];
+  const cellV = (r, k) => { const v = r.v(k); return v == null ? '<span class="mut">—</span>' : r.good && v ? `<b class="wgood">+${v}</b>` : r.bad && v ? `<b class="wbad">−${v}</b>` : v; };
+  const wTable = pkeys.length ? `<div class="tscroll"><table class="tt twow"><thead><tr><th>${isMonth ? 'Month' : 'Week starting'}</th>${pkeys.map(k => `<th class="num">${esc(perLbl(k))}</th>`).join('')}</tr></thead>
+    <tbody>${wrows.map(r => `<tr class="${r.top ? 'ptop' : ''}${r.gap ? ' wgap' : ''}${r.mut ? ' wmut' : ''}"><td>${r.sw ? sw(r.sw) : ''}${esc(r.lbl)}</td>${pkeys.map(k => `<td class="num">${cellV(r, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="mut small">Nothing yet — the LMS copies Talent Density every day at 06:00.</p>';
+  const goal = d.p1Target || 15, mKey = String(d.today).slice(0, 7), mNew = d.changes.filter(c => String(c.date).slice(0, 7) === mKey && c.toTier === 'P1' && c.fromTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
+  const mOut = d.changes.filter(c => String(c.date).slice(0, 7) === mKey && c.fromTier === 'P1' && c.toTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
+  const curWk = perKey(d.today), wkFo = (d.fos || []).filter(f => perKey(f.d) === (isMonth ? perKey(d.today) : curWk) && cN(f.c)).length;
+  const retOf = t => { const v = parseFloat(String(t.ret == null ? '' : t.ret).replace('%', '')); return isNaN(v) ? null : v <= 1 ? v * 100 : v; };
+  const retAvg = t => { const l = cur.filter(x => x.tier === t).map(retOf).filter(v => v != null); return l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length) : null; };
+  const rets = TIER_ORDER.map(t => [t, retAvg(t)]).filter(x => x[1] != null);
+  const p1Goal = `<div class="p1goal"><div class="p1g-top"><div><span class="eyebrow">P1 production · ${esc((parseD(mKey + '-01') || new Date()).toLocaleDateString('en-GB', { month:'long', year:'numeric' }))}</span>
+      <div class="p1g-n"><b>${mNew}</b> of ${goal} new P1 teachers${mOut ? ` <span class="mut small">· ${mOut} dropped out of P1</span>` : ''}</div></div>
+      <div class="p1g-side"><span class="mut small">FOs logged ${isMonth ? 'this month' : 'this week'}</span><b>${wkFo}</b></div></div>
+    <div class="p1g-bar"><span style="width:${Math.min(100, Math.round(mNew / goal * 100))}%"></span></div>
+    <p class="mut small" style="margin:8px 0 0">A teacher only moves to P1 after an observation, so P1 production follows the number of FOs done.${rets.length ? ` Class retention by tier: ${rets.map(([t, v]) => `<b>${t} ${v}%</b>`).join(' · ')}.` : ''}</p></div>`;
   const bandPeople = TIERS.band ? list : [];
   return `<div class="xstack tiers">
     <div class="tfil"><select class="xinput sm" data-trf="center" aria-label="Center"><option value="">All centers</option>${centers.map(c => `<option ${c === TIERS.center ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
@@ -6910,6 +6941,8 @@ function vTiers(){
     ${d.note ? `<div class="callout warn small">Could not copy Talent Density today: ${esc(d.note)} — showing the last copy.</div>` : ''}
 
     ${sec('where', 'Where the teachers are', `${withFo} with an FO${noFo ? ` · ${noFo} without an FO yet` : ''}${base ? ` · change vs ${esc(winTxt)}` : ''}`, TIER_ORDER.map(tierBlock).join(''))}
+
+    ${sec('wow', isMonth ? 'Month on month' : 'Week on week', isMonth ? 'last 6 months · tiers from the last copy in each month' : 'last 8 weeks · tiers from the last copy in each week', p1Goal + perSwitch + wTable)}
 
     ${sec('moves', 'Changes since ' + esc(winTxt), `${down} down · ${up} up`, `${moves.length ? `<table class="tt"><thead><tr><th>Teacher</th><th>Center</th><th>From</th><th>To</th><th class="num">Score</th><th>Copied on</th></tr></thead><tbody>${moves.map(m => `<tr><td>${esc(m.name)}</td><td class="mut">${esc(m.center)}</td>
         <td class="nowrap">${bandLbl(m.fromBand)}</td><td class="nowrap"><b>${bandLbl(m.toBand)}</b></td><td class="num">${tierSc(m.fromScore)} → ${tierSc(m.toScore)}</td><td class="mut">${esc(tierDay(m.date))}</td></tr>`).join('')}</tbody></table>`
@@ -6923,7 +6956,6 @@ function vTiers(){
     ${sec('ctr', 'By center', 'Most P3 first · tap a center to see only that center', `<table class="tt"><thead><tr><th>Center</th><th class="num">P1</th><th class="num">P2</th><th class="num">P3</th><th class="num">No FO</th><th class="tt-mix">Mix</th><th class="num">P3 share</th></tr></thead>
       <tbody>${ctr.map(x => `<tr class="tclick" data-act="tr_center" data-c="${esc(x.c)}"><td>${esc(x.c)}</td><td class="num">${x.p1}</td><td class="num">${x.p2}</td><td class="num">${x.p3}</td><td class="num mut">${x.n}</td><td class="tt-mix">${mix(x.k)}</td><td class="num">${x.f ? Math.round(x.share * 100) + '%' : '—'}</td></tr>`).join('')}</tbody></table>`)}
 
-    ${sec('per', TIERS.per === 'month' ? 'Month by month' : 'Week by week', 'Last copy in each ' + (TIERS.per === 'month' ? 'month' : 'week'), perSwitch + perTable)}
     <p class="tnote" style="text-align:left">Copied from Talent Density every day at 06:00 (tabs “Talent Density Mirror”, “Tier Changes”, “Tier Daily”) · only L&amp;D sees this page.</p>
   </div>`;
 }
@@ -7729,6 +7761,10 @@ load();
 .t2 .ldp-t{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.t2 .ldp-t b{font-size:15px}.t2 .ldp-move{margin-top:6px;font-size:13.5px}.t2 .ldp-move .l{display:inline-block;margin-right:8px;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--green-ink);font-weight:600}
 .t2 .ldp-next{all:unset;cursor:pointer;color:var(--green-ink);font-weight:500;text-decoration:underline;text-underline-offset:2px}
 @media (max-width:640px){.t2 .ldp{grid-template-columns:30px 1fr}.t2 .ldp .xbtn{grid-column:2}}
+.t2 .p1goal{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:4px 0 12px;background:var(--card)}.t2 .p1g-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-end}
+.t2 .p1g-n{font-size:15px;margin-top:2px}.t2 .p1g-n b{font-size:26px;font-weight:700;color:#2e7d4f;margin-right:4px}.t2 .p1g-side{display:flex;flex-direction:column;align-items:flex-end}.t2 .p1g-side b{font-size:20px;font-weight:600}
+.t2 .p1g-bar{height:8px;border-radius:9px;background:var(--bg);margin-top:10px;overflow:hidden}.t2 .p1g-bar span{display:block;height:100%;background:#2e7d4f;border-radius:9px}
+.t2 .twow td:first-child{white-space:nowrap}.t2 .twow tr.wgap td{border-top:2px solid var(--line)}.t2 .twow tr.wmut td{color:var(--muted)}.t2 .wgood{color:#2e7d4f}.t2 .wbad{color:var(--bad)}
 .ldhome.focushome{border-left:4px solid var(--green)}
 .newtag{margin-left:auto;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:var(--yellow);color:#3a2c00}
 .ldhome{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);margin:0 0 14px}
