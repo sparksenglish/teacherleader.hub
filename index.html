@@ -6349,7 +6349,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.52 · 29 Nov 2026';
+const TL_BUILD = 'v14.53 · 29 Nov 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -6468,6 +6468,7 @@ function vPerf(){
   <div class="xrow xbetween"><div class="xrow">${centers.length > 1 ? `<select class="xinput" data-perf="center" style="width:auto"><option value="">All centers (${everyone.length} staff)</option>${centers.map(c => `<option ${c === PERF.center ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>` : `<b>${esc(centers[0] || '')}</b> <span class="muted small">· ${everyone.length} staff</span>`}</div>
     <div class="xrow"><button class="xbtn sm ghost" data-act="pf_csv">Download CSV</button><button class="xbtn sm ghost" data-act="pf_reload">Refresh</button></div></div>
   ${perfMode() === 'center' ? perfMine().map(centerToolkitHtml).join('') : ''}
+  ${perfMode() === 'all' && centers.length > 1 ? perfLdPriorityHtml(everyone, centers) : ''}
   ${perfFocusHtml(everyone, centers)}
   ${head}
   <p class="small"><b>Numbers below:</b> ${esc(typeLabel)}.</p>
@@ -6615,6 +6616,26 @@ function perfSegs(x){
   return { pip: st.filter(r => has(r, 'pip') || r.onPip), check: st.filter(r => !r.onPip && (has(r, 'confirm') || has(r, 'renewal'))), watch: st.filter(r => !r.onPip && has(r, 'watch')),
     ok: st.filter(r => !r.rec && !r.onPip && r.score != null), none: st.filter(r => !r.rec && !r.onPip && r.score == null) };
 }
+/* L&D only: the 3 centers that need L&D's time most, why, and the one move that fits. Same risk score as "Where to focus". */
+function perfLdMove(x){ const st = x.staff.length || 1, noneShare = x.none.length / st;
+  if (x.avg != null && x.avg < 3) return 'Plan an offline training on the weakest rubric area, plus co-teach with a Senior Teacher';
+  if (x.pip.length + x.conf.length >= 3) return 'Join the Teacher Leader for the PIP checks and observe the teachers in person';
+  if (noneShare > 0.5) return 'Coach the Teacher Leader on the FO cycle — get this week’s FOs booked';
+  if (x.pip.length || x.onPip.length) return 'Follow the PIP with the Teacher Leader and CM at the next check-in';
+  if (!x.tls.length) return 'Check the team set-up with the CM — no Teacher Leader listed';
+  return 'A short check-in with the Teacher Leader on the teachers to watch'; }
+function perfLdPriorityHtml(everyone, centers){
+  const rank = { high:0, watch:1, steady:2 };
+  const list = centers.map(c => perfCenterRisk(c, everyone)).sort((a, b) => rank[a.level] - rank[b.level] || b.score - a.score || (a.avg || 9) - (b.avg || 9));
+  const top = list.filter(x => x.level !== 'steady').slice(0, 3), next = list.filter(x => x.level !== 'steady').slice(3, 8);
+  if (!top.length) return '';
+  const why = x => [x.pip.length ? `${x.pip.length} PIP recommended` : '', x.onPip.length ? `${x.onPip.length} on a PIP` : '', x.conf.length + x.ren.length ? `${x.conf.length + x.ren.length} need a check` : '', x.avg != null ? `average FO ${x.avg.toFixed(2)}` : 'no FO yet', x.none.length ? `${x.none.length} of ${x.staff.length} never observed` : ''].filter(Boolean).join(' · ');
+  return `<section class="xcard ldprio"><div class="ldprio-h"><div><span class="eyebrow">For L&amp;D · this week</span><h2>Where to put your time</h2></div><span class="muted small">Ranked by PIPs, checks needed, average FO and FO coverage</span></div>
+    <div class="ldprio-list">${top.map((x, i) => `<div class="ldp"><span class="ldp-n">${i + 1}</span>
+      <div class="ldp-b"><div class="ldp-t"><b>${esc(x.c.replace(/^SE-/, ''))}</b><span class="frisk r-${x.level}">${RISK_ICON[x.level]} ${RISK_LABEL[x.level]}</span></div>
+        <div class="muted small">${esc(why(x))}</div><div class="ldp-move"><span class="l">L&amp;D move</span>${esc(perfLdMove(x))}</div></div>
+      <button class="xbtn sm" data-act="pf_focus" data-c="${esc(x.c)}">Open center</button></div>`).join('')}</div>
+    ${next.length ? `<p class="muted small" style="margin:10px 0 0">Next to watch: ${next.map(x => `<button class="ldp-next" data-act="pf_focus" data-c="${esc(x.c)}">${esc(x.c.replace(/^SE-/, ''))}</button>`).join(' · ')}</p>` : ''}</section>`; }
 function perfFocusHtml(everyone, centers){
   const rank = { high:0, watch:1, steady:2 };
   const list = centers.map(c => Object.assign(perfCenterRisk(c, everyone))).map(x => Object.assign(x, { seg: perfSegs(x) }))
@@ -6698,35 +6719,35 @@ const F_IC = {
   ren:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>' };
 function focusSec(k, title, sub, pills, rows, empty){
   const open = !!FOCUS.open[k] && rows.length;
-  return `<section class="fsec${open ? ' open' : ''}"><button class="fsec-h" data-act="focus_tog" data-v="${k}" aria-expanded="${open}" ${rows.length ? '' : 'disabled'}>
-      <span class="fic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${F_IC[k]}</svg></span>
-      <span class="ft"><b>${title}</b><small>${sub}</small></span>${rows.length ? pills : `<span class="fpill ok">${empty}</span>`}
-      ${rows.length ? '<svg class="fchev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>' : ''}</button>
-    ${open ? `<div class="frows">${rows.join('')}</div>` : ''}</section>`; }
-const fRow = (who, sub, mid, tag, btn) => `<div class="frow"><span class="fwho"><b>${esc(who)}</b><small>${esc(sub)}</small></span><span class="fmid">${mid}</span><span>${tag}</span><span>${btn}</span></div>`;
+  return `<section class="cf-fsec${open ? ' open' : ''}"><button class="cf-fsec-h" data-act="focus_tog" data-v="${k}" aria-expanded="${open}" ${rows.length ? '' : 'disabled'}>
+      <span class="cf-fic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${F_IC[k]}</svg></span>
+      <span class="cf-ft"><b>${title}</b><small>${sub}</small></span>${rows.length ? pills : `<span class="cf-fpill ok">${empty}</span>`}
+      ${rows.length ? '<svg class="cf-fchev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>' : ''}</button>
+    ${open ? `<div class="cf-frows">${rows.join('')}</div>` : ''}</section>`; }
+const fRow = (who, sub, mid, tag, btn) => `<div class="cf-frow"><span class="cf-fwho"><b>${esc(who)}</b><small>${esc(sub)}</small></span><span class="cf-fmid">${mid}</span><span>${tag}</span><span>${btn}</span></div>`;
 function vFocus(){
   try { localStorage.setItem(LSP + 'tlm-focus-seen', '1'); } catch(_){} { const nt = document.getElementById('focusNew'); if (nt) nt.hidden = true; }
   if (!S.user.perf) return '<p class="muted">Center focus is for Teacher Leaders and center accounts.</p>';
   if (!PERF.loaded){ loadPerf(); return '<p class="muted">Loading your center…</p>'; }
   if (PERF.err) return loadErrHtml(PERF.err, 'focus_reload');
   const cs = focusCenters(), c = focusCenter(), ld = PERF.scope !== 'center';
-  const pick = ld || cs.length > 1 ? `<label class="fpick"><span class="muted small">${ld ? 'Center (L&amp;D view, read only)' : 'Center'}</span><select class="xinput" data-focus-c>${ld ? '<option value="">Pick a center…</option>' : ''}${cs.map(x => `<option value="${esc(x)}" ${x === c ? 'selected' : ''}>${esc(shortC(x))}</option>`).join('')}</select></label>` : '';
+  const pick = ld || cs.length > 1 ? `<label class="cf-fpick"><span class="muted small">${ld ? 'Center (L&amp;D view, read only)' : 'Center'}</span><select class="xinput" data-focus-c>${ld ? '<option value="">Pick a center…</option>' : ''}${cs.map(x => `<option value="${esc(x)}" ${x === c ? 'selected' : ''}>${esc(shortC(x))}</option>`).join('')}</select></label>` : '';
   if (!c) return `<div class="xstack">${pick}<p class="muted">Pick a center to see what its Teacher Leader needs to follow up.</p></div>`;
   const d = focusData(c), lastFo = r => r.last ? `Last FO ${(Number(r.last.overall) || 0).toFixed(2)} · ${fmtD(String(r.last.date).slice(0, 10))}` : 'No FO yet';
   const role = r => (r.type === 'ta' ? 'TA' : /SENIOR/i.test(r.t.position || '') ? 'Senior Teacher' : 'Teacher') + (r.score != null ? ' · ' + r.cat : '');
-  const scoreBtn = '<button class="fbtn" data-tab="observe">Score FO</button>';
-  const foRows = d.fo.map(r => fRow(r.t.name, role(r), esc(lastFo(r)), r.overdue ? `<span class="fpill bad">overdue ${-r.left} day${r.left === -1 ? '' : 's'}</span>` : `<span class="fpill">${r.left === 0 ? 'due today' : 'due ' + esc(fmtD(ymd(r.due)))}</span>`, scoreBtn));
-  const pipRows = d.pip.map(r => fRow(r.t.name, role(r), esc(r.rec.why), `<span class="fpill ${REC_TONE[r.rec.lvl] === 'bad' ? 'bad' : 'warn'}">${esc(r.rec.label)}</span>`, '<button class="fbtn" data-tab="pip">Open PIP</button>'));
-  const nhRows = d.nh.map(r => fRow(r.Name, (r.Batch ? r.Batch + ' · ' : '') + (+r.Pct || 0) + '% done', esc(nhDue(r)), +r.Waiting ? `<span class="fpill warn">${+r.Waiting} waiting for you</span>` : `<span class="fpill bad">${esc(r.Status)}</span>`, NH.starUrl ? `<a class="fbtn" href="${esc(NH.starUrl)}" target="_blank" rel="noopener">Approve in STAR ↗</a>` : '<button class="fbtn" data-tab="nh">Review</button>'));
-  const renRows = d.ren.map(r => fRow(r.t.name, role(r), esc(lastFo(r)) + (r.rec ? ' · ' + esc(r.rec.label) : ''), `<span class="fpill${r.renewal <= 30 ? ' warn' : ''}">ends in ${r.renewal} day${r.renewal === 1 ? '' : 's'}</span>`, '<button class="fbtn" data-tab="mail">E-mail template</button>'));
-  const tile = (n, t, cls) => `<div class="ftile ${n ? cls : ''}"><b>${n}</b><span>${t}</span></div>`;
+  const scoreBtn = '<button class="cf-fbtn" data-tab="observe">Score FO</button>';
+  const foRows = d.fo.map(r => fRow(r.t.name, role(r), esc(lastFo(r)), r.overdue ? `<span class="cf-fpill bad">overdue ${-r.left} day${r.left === -1 ? '' : 's'}</span>` : `<span class="cf-fpill">${r.left === 0 ? 'due today' : 'due ' + esc(fmtD(ymd(r.due)))}</span>`, scoreBtn));
+  const pipRows = d.pip.map(r => fRow(r.t.name, role(r), esc(r.rec.why), `<span class="cf-fpill ${REC_TONE[r.rec.lvl] === 'bad' ? 'bad' : 'warn'}">${esc(r.rec.label)}</span>`, '<button class="cf-fbtn" data-tab="pip">Open PIP</button>'));
+  const nhRows = d.nh.map(r => fRow(r.Name, (r.Batch ? r.Batch + ' · ' : '') + (+r.Pct || 0) + '% done', esc(nhDue(r)), +r.Waiting ? `<span class="cf-fpill warn">${+r.Waiting} waiting for you</span>` : `<span class="cf-fpill bad">${esc(r.Status)}</span>`, NH.starUrl ? `<a class="cf-fbtn" href="${esc(NH.starUrl)}" target="_blank" rel="noopener">Approve in STAR ↗</a>` : '<button class="cf-fbtn" data-tab="nh">Review</button>'));
+  const renRows = d.ren.map(r => fRow(r.t.name, role(r), esc(lastFo(r)) + (r.rec ? ' · ' + esc(r.rec.label) : ''), `<span class="cf-fpill${r.renewal <= 30 ? ' warn' : ''}">ends in ${r.renewal} day${r.renewal === 1 ? '' : 's'}</span>`, '<button class="cf-fbtn" data-tab="mail">E-mail template</button>'));
+  const tile = (n, t, cls) => `<div class="cf-ftile ${n ? cls : ''}"><b>${n}</b><span>${t}</span></div>`;
   return `<div class="xstack focus">
-    <div class="fhead"><div><h3>${esc(shortC(c))} · what needs you</h3><p class="muted small">Start at the top. Open a group to see the names and act from there.</p></div>${pick || `<span class="flock"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Only your center</span>`}</div>
-    <div class="ftiles">${tile(d.foLate, 'FOs overdue', 'bad')}${tile(d.pip.length, 'PIP decisions', 'warn')}${tile(d.nh.length, 'new hires waiting for you', 'warn')}${tile(d.ren.length, 'renewals in 60 days', '')}</div>
-    ${focusSec('fo', 'Formal Observation to do', 'Developing / Proficient every 2 weeks · High Impact monthly · new hires by day 30', `${d.foLate ? `<span class="fpill bad">${d.foLate} overdue</span>` : ''}${d.fo.length - d.foLate ? `<span class="fpill">${d.fo.length - d.foLate} due this week</span>` : ''}`, foRows, 'All on time')}
-    ${focusSec('pip', 'PIP recommendations', '2 FOs below 3.00 in a row → do the PIP check with your CM', `<span class="fpill warn">${d.pip.length} to decide</span>`, pipRows, 'Nothing to decide')}
-    ${focusSec('nh', 'New hire checklist approvals', 'Steps your new teachers finished and are waiting for your OK in STAR', `<span class="fpill warn">${d.nh.length} waiting</span>`, nhRows, NH.loaded ? 'Nothing waiting' : 'Loading…')}
-    ${focusSec('ren', 'Contract renewals', 'Contracts ending in the next 60 days · talk to your CM early', `<span class="fpill">${d.ren.length} coming</span>`, renRows, 'None in the next 60 days')}
+    <div class="cf-fhead"><div><h3>${esc(shortC(c))} · what needs you</h3><p class="muted small">Start at the top. Open a group to see the names and act from there.</p></div>${pick || `<span class="cf-flock"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Only your center</span>`}</div>
+    <div class="cf-ftiles">${tile(d.foLate, 'FOs overdue', 'bad')}${tile(d.pip.length, 'PIP decisions', 'warn')}${tile(d.nh.length, 'new hires waiting for you', 'warn')}${tile(d.ren.length, 'renewals in 60 days', '')}</div>
+    ${focusSec('fo', 'Formal Observation to do', 'Developing / Proficient every 2 weeks · High Impact monthly · new hires by day 30', `${d.foLate ? `<span class="cf-fpill bad">${d.foLate} overdue</span>` : ''}${d.fo.length - d.foLate ? `<span class="cf-fpill">${d.fo.length - d.foLate} due this week</span>` : ''}`, foRows, 'All on time')}
+    ${focusSec('pip', 'PIP recommendations', '2 FOs below 3.00 in a row → do the PIP check with your CM', `<span class="cf-fpill warn">${d.pip.length} to decide</span>`, pipRows, 'Nothing to decide')}
+    ${focusSec('nh', 'New hire checklist approvals', 'Steps your new teachers finished and are waiting for your OK in STAR', `<span class="cf-fpill warn">${d.nh.length} waiting</span>`, nhRows, NH.loaded ? 'Nothing waiting' : 'Loading…')}
+    ${focusSec('ren', 'Contract renewals', 'Contracts ending in the next 60 days · talk to your CM early', `<span class="cf-fpill">${d.ren.length} coming</span>`, renRows, 'None in the next 60 days')}
     <p class="tnote" style="text-align:left">From Center performance and the STAR new hire checklist. Something looks wrong (a teacher who left, a wrong center)? Send it through Team changes.</p></div>`;
 }
 function perfGo(c, nrp){
@@ -7688,20 +7709,26 @@ load();
 .t2 .resrow{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .t2 .measure .xfield{min-width:90px}
 
-.t2 .focus .fhead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}.t2 .focus .fhead h3{margin:0;font-size:19px}.t2 .focus .fhead p{margin:3px 0 0}
-.t2 .focus .flock{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}.t2 .focus .fpick{display:flex;flex-direction:column;gap:4px;min-width:220px}
-.t2 .ftiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.t2 .ftile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
-.t2 .ftile b{font-size:22px;font-weight:600}.t2 .ftile span{font-size:12.5px;color:var(--muted)}.t2 .ftile.bad b{color:var(--bad)}.t2 .ftile.warn b{color:var(--warn)}
-.t2 .fsec{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.t2 .fsec-h{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:12px;padding:13px 16px;cursor:pointer}.t2 .fsec-h:disabled{cursor:default}.t2 .fsec-h:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
-.t2 .fic{width:34px;height:34px;border-radius:10px;background:var(--green-soft);color:var(--green-ink);display:grid;place-items:center;flex:none}
-.t2 .ft{flex:1;min-width:0}.t2 .ft b{display:block;font-size:15px;font-weight:600}.t2 .ft small{color:var(--muted);font-size:12.5px}
-.t2 .fpill{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--bg);color:var(--muted);white-space:nowrap}.t2 .fpill.warn{background:var(--warn-soft);color:var(--warn)}.t2 .fpill.bad{background:var(--bad-soft);color:var(--bad)}.t2 .fpill.ok{background:var(--good-soft);color:var(--good)}
-.t2 .fchev{color:var(--muted);transition:transform .2s;flex:none}.t2 .fsec.open .fchev{transform:rotate(180deg)}
-.t2 .frows{border-top:1px solid var(--line)}.t2 .frow{display:grid;grid-template-columns:1.3fr 1.7fr auto auto;gap:14px;align-items:center;padding:10px 16px;border-top:1px solid var(--line);font-size:14px}.t2 .frow:first-child{border-top:0}
-.t2 .fwho{display:flex;flex-direction:column;min-width:0}.t2 .fwho b{display:block;font-weight:600}.t2 .fwho small,.t2 .fmid{color:var(--muted);font-size:12.5px}
-.t2 .fbtn{font:inherit;font-size:13px;font-weight:600;color:var(--green-ink);background:var(--card);border:1.5px solid var(--green);border-radius:999px;padding:5px 14px;white-space:nowrap;cursor:pointer;text-decoration:none;display:inline-block}
-@media (max-width:720px){.t2 .ftiles{grid-template-columns:repeat(2,1fr)}.t2 .frow{grid-template-columns:1fr auto}.t2 .fmid{grid-column:1/-1}}
+.t2 .focus .cf-fhead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}.t2 .focus .cf-fhead h3{margin:0;font-size:19px}.t2 .focus .cf-fhead p{margin:3px 0 0}
+.t2 .focus .cf-flock{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}.t2 .focus .cf-fpick{display:flex;flex-direction:column;gap:4px;min-width:220px}
+.t2 .cf-ftiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.t2 .cf-ftile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.t2 .cf-ftile b{font-size:22px;font-weight:600}.t2 .cf-ftile span{font-size:12.5px;color:var(--muted)}.t2 .cf-ftile.bad b{color:var(--bad)}.t2 .cf-ftile.warn b{color:var(--warn)}
+.t2 .cf-fsec{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.t2 .cf-fsec-h{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:12px;padding:13px 16px;cursor:pointer}.t2 .cf-fsec-h:disabled{cursor:default}.t2 .cf-fsec-h:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.t2 .cf-fic{width:34px;height:34px;border-radius:10px;background:var(--green-soft);color:var(--green-ink);display:grid;place-items:center;flex:none}
+.t2 .cf-ft{flex:1;min-width:0}.t2 .cf-ft b{display:block;font-size:15px;font-weight:600}.t2 .cf-ft small{color:var(--muted);font-size:12.5px}
+.t2 .cf-fpill{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--bg);color:var(--muted);white-space:nowrap}.t2 .cf-fpill.warn{background:var(--warn-soft);color:var(--warn)}.t2 .cf-fpill.bad{background:var(--bad-soft);color:var(--bad)}.t2 .cf-fpill.ok{background:var(--good-soft);color:var(--good)}
+.t2 .cf-fchev{color:var(--muted);transition:transform .2s;flex:none}.t2 .cf-fsec.open .cf-fchev{transform:rotate(180deg)}
+.t2 .cf-frows{border-top:1px solid var(--line)}.t2 .cf-frow{display:grid;grid-template-columns:1.3fr 1.7fr auto auto;gap:14px;align-items:center;padding:10px 16px;border-top:1px solid var(--line);font-size:14px}.t2 .cf-frow:first-child{border-top:0}
+.t2 .cf-fwho{display:flex;flex-direction:column;min-width:0}.t2 .cf-fwho b{display:block;font-weight:600}.t2 .cf-fwho small,.t2 .cf-fmid{color:var(--muted);font-size:12.5px}
+.t2 .cf-fbtn{font:inherit;font-size:13px;font-weight:600;color:var(--green-ink);background:var(--card);border:1.5px solid var(--green);border-radius:999px;padding:5px 14px;white-space:nowrap;cursor:pointer;text-decoration:none;display:inline-block}
+@media (max-width:720px){.t2 .cf-ftiles{grid-template-columns:repeat(2,1fr)}.t2 .cf-frow{grid-template-columns:1fr auto}.t2 .cf-fmid{grid-column:1/-1}}
+.t2 .ldprio{border-left:4px solid var(--green)}.t2 .ldprio-h{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}.t2 .ldprio-h h2{margin:2px 0 0;font-size:19px}
+.t2 .ldprio-list{display:grid;gap:10px;margin-top:12px}.t2 .ldp{display:grid;grid-template-columns:30px 1fr auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.t2 .ldp-n{width:30px;height:30px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-weight:600;font-size:14px}
+.t2 .ldp-t{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.t2 .ldp-t b{font-size:15px}.t2 .ldp-move{margin-top:6px;font-size:13.5px}.t2 .ldp-move .l{display:inline-block;margin-right:8px;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--green-ink);font-weight:600}
+.t2 .ldp-next{all:unset;cursor:pointer;color:var(--green-ink);font-weight:500;text-decoration:underline;text-underline-offset:2px}
+@media (max-width:640px){.t2 .ldp{grid-template-columns:30px 1fr}.t2 .ldp .xbtn{grid-column:2}}
 .ldhome.focushome{border-left:4px solid var(--green)}
 .newtag{margin-left:auto;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:var(--yellow);color:#3a2c00}
 .ldhome{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);margin:0 0 14px}
