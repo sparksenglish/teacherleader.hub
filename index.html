@@ -1917,6 +1917,7 @@ textarea.si-in{min-height:84px;resize:vertical}
       <button class="slink sub" role="tab" id="tab-observe" aria-selected="false" data-tab="observe"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Observe &amp; score</button>
       <button class="slink sub" role="tab" id="tab-audit" aria-selected="false" data-tab="audit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>FO audit</button>
       <div class="navgrp">Teacher lifecycle</div>
+      <button class="slink sub focuslink" role="tab" id="tab-focus" aria-selected="false" data-tab="focus" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>Center focus <span class="nhcount" id="focusNav" hidden></span><span class="newtag" id="focusNew" hidden>New</span></button>
       <button class="slink sub" role="tab" id="tab-nh" aria-selected="false" data-tab="nh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l1.5 1.5L12 7M8 14l1.5 1.5L12 13M14 8h3M14 14h3"/></svg>New hire checklist<span class="nhcount" id="nhNav" hidden></span></button>
       <button class="slink sub" role="tab" id="tab-pip" aria-selected="false" data-tab="pip"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg>Performance (PIP)<span class="nhcount" id="pipNav" hidden></span></button>
       <button class="slink sub" role="tab" id="tab-life" aria-selected="false" data-tab="life"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="6" height="5" rx="1"/><rect x="15" y="15" width="6" height="5" rx="1"/><path d="M9 6.5h4a2 2 0 0 1 2 2V15"/></svg>Hiring to sign-off</button>
@@ -1946,6 +1947,7 @@ textarea.si-in{min-height:84px;resize:vertical}
     <div class="toprow"><span class="progress" id="progress"></span><div class="chips" id="quick" aria-label="Popular searches" hidden></div></div>
     <section id="panel-course" role="tabpanel" aria-labelledby="tab-course" class="stack"></section>
     <section id="panel-fo" role="tabpanel" aria-labelledby="tab-fo" hidden></section>
+    <section id="panel-focus" role="tabpanel" aria-labelledby="tab-focus" hidden></section>
     <section id="panel-perf" role="tabpanel" aria-labelledby="tab-perf" hidden></section>
     <section id="panel-tiers" role="tabpanel" aria-labelledby="tab-tiers" hidden></section>
     <section id="panel-acting" role="tabpanel" aria-labelledby="tab-acting" hidden></section>
@@ -2941,6 +2943,7 @@ function overviewInner(){const D=ovData();const name=String(USER.name||'').trim(
    ${next?`<button class="dgo" ${next.a}>Continue: ${esc(next.t)} →</button>`:'<span class="dgo done">Everything done — well done!</span>'}</div>
   <div class="dkpis">${ring(D.pre,PREREAD.length,'Pre-read pages','#f3c623')}${ring(D.lessonsDone,tot,'Lessons done','#7fd0a7')}${ring(passedN,PARTS.length,'Steps passed','#f3c623')}${ring(D.foN,FO_STEPS.length,'FO training','#7fd0a7')}</div>
  </section>
+ <div id="focusHome"></div>
  <div id="ldHome"></div>
  <div id="nhHome">${window.TL2 && TL2.nhCard ? TL2.nhCard() : ''}</div>
  <div class="dsec"><h3>Your journey</h3><span class="note">Pre-read first, then steps 1 → 4</span></div>
@@ -3043,8 +3046,8 @@ function openDrawer(){$('side').classList.add('open');$('scrim').hidden=false;$(
 function closeDrawer(){const s=$('side');if(!s)return;s.classList.remove('open');$('scrim').hidden=true;$('menuBtn').setAttribute('aria-expanded','false')}
 
 /* ---------- TABS & CLICKS ---------- */
-const PANELS=['course','fo','perf','tiers','acting','wk','observe','audit','nh','pip','life','mail','ldlinks','ldnews','ldho','ldreq','ldlist','ldfu','staff','flows','tools','dash','words','team'];
-function showTab(name){toolsReveal(name);if(name==='fo')renderFO();if(['observe','audit','nh','pip','perf','tiers','acting','wk','life','mail','ldlinks','ldnews','ldho','ldreq','ldlist','ldfu','staff'].includes(name)&&window.TL2)TL2.render(name);if(name!=='course')stopPlayer();document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));PANELS.forEach(p=>document.getElementById('panel-'+p).hidden=p!==name);save('tlm-tab',name);closeDrawer();renderMap()}
+const PANELS=['course','fo','focus','perf','tiers','acting','wk','observe','audit','nh','pip','life','mail','ldlinks','ldnews','ldho','ldreq','ldlist','ldfu','staff','flows','tools','dash','words','team'];
+function showTab(name){toolsReveal(name);if(name==='fo')renderFO();if(['focus','observe','audit','nh','pip','perf','tiers','acting','wk','life','mail','ldlinks','ldnews','ldho','ldreq','ldlist','ldfu','staff'].includes(name)&&window.TL2)TL2.render(name);if(name!=='course')stopPlayer();document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));PANELS.forEach(p=>document.getElementById('panel-'+p).hidden=p!==name);save('tlm-tab',name);closeDrawer();renderMap();if(window.TL2&&TL2.focusBadge)TL2.focusBadge()}
 document.addEventListener('click',e=>{
   const dl=e.target.closest('a[data-dl]');if(dl&&window.claude&&typeof window.claude.use==='function'){e.preventDefault();saveDoc(dl);return}
   if(e.target.closest('#menuBtn')){$('side').classList.contains('open')?closeDrawer():openDrawer();return}
@@ -3192,8 +3195,9 @@ function loadErrHtml(err, act, setupHint){
 function linkUrl(id){ const d = DASH.find(x => x.id === id) || (id === 'tracker' ? DASH.find(x => /activity tracker/i.test(x.name)) : null); return d ? d.u : ''; }
 
 let CUR = 'observe';
-const VIEW = { observe:()=>vObserve(), audit:()=>vAudit(), nh:()=>vNH(), life:()=>vLifecycle(), mail:()=>vEmails(), pip:()=>vPip(), perf:()=>vPerf(), tiers:()=>vTiers(), acting:()=>vActing(), ldlinks:()=>ldLinksHtml(), ldnews:()=>vLd('news'), ldho:()=>vLd('ho'), ldreq:()=>vLd('req'), ldlist:()=>vLd('list'), ldfu:()=>vFollowups(), staff:()=>vStaff(), wk:()=>vWeekly() };
+const VIEW = { focus:()=>vFocus(), observe:()=>vObserve(), audit:()=>vAudit(), nh:()=>vNH(), life:()=>vLifecycle(), mail:()=>vEmails(), pip:()=>vPip(), perf:()=>vPerf(), tiers:()=>vTiers(), acting:()=>vActing(), ldlinks:()=>ldLinksHtml(), ldnews:()=>vLd('news'), ldho:()=>vLd('ho'), ldreq:()=>vLd('req'), ldlist:()=>vLd('list'), ldfu:()=>vFollowups(), staff:()=>vStaff(), wk:()=>vWeekly() };
 const HEAD = {
+  focus:['Teacher lifecycle','Center focus','What needs you at your center right now: FOs to do, PIP decisions, new hire approvals and contract renewals. Only your own center.'],
   observe:['Formal Observation','Observe, score, give feedback','Take notes in class. Each note is linked to a rubric item and suggests a score. You check every score, add feedback, then generate the filled master rubric sheet and send it to the teacher.'],
   audit:['Formal Observation','FO audit','Who is due, who is overdue, and whether every FO has notes, a rubric sheet sent to the teacher and a Teacher Activity Tracker entry.'],
   nh:['New hire checklist','New teachers, center by center','Where each new teacher stands in the STAR checklist, and what needs your approval.'],
@@ -3236,10 +3240,11 @@ function load(){
     { const tb = document.getElementById('tab-tiers'); if (tb) tb.hidden = S.user.perf !== 'all'; }
     { const ab = document.getElementById('tab-acting'); if (ab){ ab.hidden = !S.user.acting; const cand = isActingUser(), sp = ab.querySelector('span'); if (sp) sp.textContent = cand ? 'My acting period' : 'Acting period';
         if (cand){ HEAD.acting = [S.user.role === 'Acting TL' ? 'Acting Teacher Leader' : 'Acting Senior Teacher', 'My acting period', 'Every week: report at least 2 deliverables, what you did and the evidence link. L&D checks the quality; your checkpoints and final result show here.'];
-          ['perf','tiers','observe','audit','nh','pip','life','mail','ldreq','ldlist','ldfu','staff'].forEach(t => { const b = document.getElementById('tab-' + t); if (b){ b.hidden = true; b.dataset.off = '1'; } });
+          ['focus','perf','tiers','observe','audit','nh','pip','life','mail','ldreq','ldlist','ldfu','staff'].forEach(t => { const b = document.getElementById('tab-' + t); if (b){ b.hidden = true; b.dataset.off = '1'; } });
           document.querySelectorAll('.secnav .navgrp').forEach(g => { if (/teacher lifecycle/i.test(g.textContent)) g.hidden = true; });
           let seen = ''; try { seen = sessionStorage.getItem('tl-act-open') || ''; } catch(_){}
           if (!seen || ['perf','tiers','observe','audit','nh','pip','life','mail','ldreq','ldlist','ldfu','staff'].includes(CUR_TAB())){ try { sessionStorage.setItem('tl-act-open', '1'); } catch(_){} setTimeout(() => showTab('acting'), 0); } } } }
+    { const fb = document.getElementById('tab-focus'); if (fb && !fb.dataset.off){ fb.hidden = !S.user.perf; if (S.user.perf) setTimeout(() => { if (!PERF.loaded) loadPerf(); else focusBadge(); }, 300); } }
     { const pb = document.getElementById('tab-perf'); if (pb){ pb.hidden = !S.user.perf; if (S.user.perf === 'center'){ const tn = [...pb.childNodes].reverse().find(n => n.nodeType === 3 && n.textContent.trim()); if (tn) tn.textContent = 'Center performance'; else pb.append('Center performance'); HEAD.perf = ['Your center', 'Center performance', 'Every teacher in your center: latest Formal Observation and how their scores have moved, role plays, who may need a PIP, and contract renewals.']; } } }
     render(); loadNH(); setTimeout(loadPip, 700); setTimeout(loadLd, 1400);
   }).catch(err => { S.err = (err && err.message) || String(err); render(); });
@@ -4479,8 +4484,9 @@ function nhSorted(list){ return list.slice().sort((a, b) => NH_ORDER.indexOf(a.S
 function nhRefresh(full){
   const box = document.getElementById('nhHome'); if (box) box.innerHTML = nhCard();
   const n = document.getElementById('nhNav'); if (n){ const k = NH.rows.filter(nhNeedsYou).length; n.hidden = !k; n.textContent = k; n.title = k + ' teacher' + (k === 1 ? '' : 's') + ' waiting for the center or overdue'; }
+  focusBadge();
   const pnl = document.getElementById('panel-nh');
-  if (full && CUR === 'nh' && pnl && !pnl.hidden) rerender();
+  if (full && (CUR === 'nh' || CUR === 'focus') && pnl) rerender();
 }
 function nhDue(r){
   if (!r.DueAt) return r.Type === 'Self-tracked' ? 'Self-tracked · no deadline' : '';
@@ -4694,6 +4700,7 @@ const MAIL_ACTS = {
 document.addEventListener('input', e => { if (e.target.dataset.mc === 'q'){ mailQ = e.target.value; const l = document.getElementById('m-list'); if (l) l.innerHTML = mailListHtml(); } });
 document.addEventListener('input', e => { if (e.target.dataset.mc === 'body'){ mailBody = e.target.value; } });
 /* clicks inside the tools */
+document.addEventListener('change', e => { const fc = e.target.closest('[data-focus-c]'); if (fc){ FOCUS.center = fc.value; rerender(); } });
 document.addEventListener('click', e => {
   if (!e.target.closest('.t2')) return;
   const g = e.target.closest('[data-xgo]');
@@ -6342,7 +6349,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.51 · 28 Nov 2026';
+const TL_BUILD = 'v14.52 · 29 Nov 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -6351,8 +6358,8 @@ function loadPerf(){
   return api('getPerformanceData').then(t => {
     const b = typeof t === 'string' ? JSON.parse(t) : t;
     Object.assign(PERF, { scope: b.scope || 'all', myCenters: b.centers || [], teachers: b.teachers || [], log: b.log || [], pips: b.pips || [], history: b.history || [], talent: b.talent || {}, historyNote: b.historyNote || '', loaded:true, err:'' });
-    if (CUR === 'perf') rerender();
-  }).catch(e => { PERF.err = (e && e.message) || String(e); PERF.loaded = true; if (CUR === 'perf') rerender(); });
+    focusBadge(); if (CUR === 'perf' || CUR === 'focus') rerender();
+  }).catch(e => { PERF.err = (e && e.message) || String(e); PERF.loaded = true; if (CUR === 'perf' || CUR === 'focus') rerender(); });
 }
 /* One type per person, so the numbers add up: Teacher Leader → Teaching Assistant → Native / International → Part-time teacher → Full-time teacher.
    Part time comes from the master data "Level" (many part-timers have the position ENGLISH TEACHER). */
@@ -6660,6 +6667,68 @@ function perfCsv(){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Teacher_performance_' + (PERF.center ? shortC(PERF.center) + '_' : '') + S.today + '.csv'; document.body.appendChild(a); a.click(); a.remove();
 }
 /* Opens the center's team card (and the person, when given), scrolls to it and highlights it for a moment. */
+/* ================= CENTER FOCUS: one page of what needs the Teacher Leader at their own center =================
+   Built from data the app already loads (Center performance + STAR new hire checklist). TLs see only their center; L&D picks a center (read only). */
+const FOCUS = { center:'', open:{ fo:true } };
+const fNorm = c => String(c || '').toUpperCase().replace(/^SE[-\s]*/, '').replace(/[^A-Z0-9]/g, '');
+function focusCenters(){ if (PERF.scope === 'center') return (PERF.myCenters || []).map(c => String(c).toUpperCase());
+  return [...new Set(PERF.teachers.map(t => String(t.center || '').toUpperCase()).filter(Boolean))].sort(); }
+function focusCenter(){ const cs = focusCenters(); if (!FOCUS.center || !cs.includes(FOCUS.center)) FOCUS.center = PERF.scope === 'center' ? (cs[0] || '') : ''; return FOCUS.center; }
+function focusData(center){
+  const rows = PERF.loaded && !PERF.err ? perfRows().filter(r => r.type !== 'tl' && r.type !== 'ta' && (center ? fNorm(r.t.center) === fNorm(center) : PERF.scope === 'center')) : [];
+  const fo = rows.filter(r => !r.onPip && (r.overdue || r.left <= 7)).sort((a, b) => a.left - b.left);
+  const pip = rows.filter(r => r.rec && r.rec.lvl !== 'watch').sort((a, b) => REC_ORDER.indexOf(a.rec.lvl) - REC_ORDER.indexOf(b.rec.lvl));
+  const ren = rows.filter(r => r.renewal != null && r.renewal >= 0 && r.renewal <= 60).sort((a, b) => a.renewal - b.renewal);
+  const nh = NH.loaded && !NH.err ? NH.rows.filter(r => r.Status !== 'Complete' && nhNeedsYou(r) && (PERF.scope === 'center' && focusCenters().length < 2 ? true : fNorm(nhCenterOf(r)) === fNorm(center))) : [];
+  return { fo, pip, ren, nh, foLate: fo.filter(r => r.overdue).length, total: fo.length + pip.length + nh.length + ren.filter(r => r.renewal <= 30).length };
+}
+function focusBadge(){
+  const on = S.user && S.user.perf === 'center' && PERF.loaded; const n = on ? focusData(focusCenter()).total : 0;
+  const b = document.getElementById('focusNav'); if (b){ b.hidden = !n; b.textContent = n || ''; b.title = n + ' thing' + (n === 1 ? '' : 's') + ' need you at your center'; }
+  const nt = document.getElementById('focusNew'); if (nt){ let seen = ''; try { seen = localStorage.getItem(LSP + 'tlm-focus-seen') || ''; } catch(_){} nt.hidden = !!seen || !!n || !(S.user && S.user.perf); }
+  const box = document.getElementById('focusHome'); if (!box) return;
+  if (!on || !n || CUR_TAB() === 'focus'){ box.innerHTML = ''; return; }
+  const d = focusData(focusCenter()), soon = d.ren.filter(r => r.renewal <= 30).length, bits = [d.foLate ? d.foLate + ' FO' + (d.foLate > 1 ? 's' : '') + ' overdue' : '', d.fo.length - d.foLate ? (d.fo.length - d.foLate) + ' FO' + (d.fo.length - d.foLate > 1 ? 's' : '') + ' due this week' : '', soon ? soon + ' renewal' + (soon > 1 ? 's' : '') + ' within 30 days' : '', d.pip.length ? d.pip.length + ' PIP decision' + (d.pip.length > 1 ? 's' : '') : '', d.nh.length ? d.nh.length + ' new hire' + (d.nh.length > 1 ? 's' : '') + ' waiting' : ''].filter(Boolean);
+  box.innerHTML = `<div class="ldhome focushome"><span class="eyebrow">Center focus · ${esc(shortC(focusCenter()))}</span><div><b>${n} thing${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} you</b> <span class="muted small">· ${esc(bits.join(' · '))}</span></div><button class="ldgo" onclick="showTab('focus')">Open Center focus →</button></div>`;
+}
+const F_IC = {
+  fo:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  pip:'<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+  nh:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  ren:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>' };
+function focusSec(k, title, sub, pills, rows, empty){
+  const open = !!FOCUS.open[k] && rows.length;
+  return `<section class="fsec${open ? ' open' : ''}"><button class="fsec-h" data-act="focus_tog" data-v="${k}" aria-expanded="${open}" ${rows.length ? '' : 'disabled'}>
+      <span class="fic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${F_IC[k]}</svg></span>
+      <span class="ft"><b>${title}</b><small>${sub}</small></span>${rows.length ? pills : `<span class="fpill ok">${empty}</span>`}
+      ${rows.length ? '<svg class="fchev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>' : ''}</button>
+    ${open ? `<div class="frows">${rows.join('')}</div>` : ''}</section>`; }
+const fRow = (who, sub, mid, tag, btn) => `<div class="frow"><span class="fwho"><b>${esc(who)}</b><small>${esc(sub)}</small></span><span class="fmid">${mid}</span><span>${tag}</span><span>${btn}</span></div>`;
+function vFocus(){
+  try { localStorage.setItem(LSP + 'tlm-focus-seen', '1'); } catch(_){} { const nt = document.getElementById('focusNew'); if (nt) nt.hidden = true; }
+  if (!S.user.perf) return '<p class="muted">Center focus is for Teacher Leaders and center accounts.</p>';
+  if (!PERF.loaded){ loadPerf(); return '<p class="muted">Loading your center…</p>'; }
+  if (PERF.err) return loadErrHtml(PERF.err, 'focus_reload');
+  const cs = focusCenters(), c = focusCenter(), ld = PERF.scope !== 'center';
+  const pick = ld || cs.length > 1 ? `<label class="fpick"><span class="muted small">${ld ? 'Center (L&amp;D view, read only)' : 'Center'}</span><select class="xinput" data-focus-c>${ld ? '<option value="">Pick a center…</option>' : ''}${cs.map(x => `<option value="${esc(x)}" ${x === c ? 'selected' : ''}>${esc(shortC(x))}</option>`).join('')}</select></label>` : '';
+  if (!c) return `<div class="xstack">${pick}<p class="muted">Pick a center to see what its Teacher Leader needs to follow up.</p></div>`;
+  const d = focusData(c), lastFo = r => r.last ? `Last FO ${(Number(r.last.overall) || 0).toFixed(2)} · ${fmtD(String(r.last.date).slice(0, 10))}` : 'No FO yet';
+  const role = r => (r.type === 'ta' ? 'TA' : /SENIOR/i.test(r.t.position || '') ? 'Senior Teacher' : 'Teacher') + (r.score != null ? ' · ' + r.cat : '');
+  const scoreBtn = '<button class="fbtn" data-tab="observe">Score FO</button>';
+  const foRows = d.fo.map(r => fRow(r.t.name, role(r), esc(lastFo(r)), r.overdue ? `<span class="fpill bad">overdue ${-r.left} day${r.left === -1 ? '' : 's'}</span>` : `<span class="fpill">${r.left === 0 ? 'due today' : 'due ' + esc(fmtD(ymd(r.due)))}</span>`, scoreBtn));
+  const pipRows = d.pip.map(r => fRow(r.t.name, role(r), esc(r.rec.why), `<span class="fpill ${REC_TONE[r.rec.lvl] === 'bad' ? 'bad' : 'warn'}">${esc(r.rec.label)}</span>`, '<button class="fbtn" data-tab="pip">Open PIP</button>'));
+  const nhRows = d.nh.map(r => fRow(r.Name, (r.Batch ? r.Batch + ' · ' : '') + (+r.Pct || 0) + '% done', esc(nhDue(r)), +r.Waiting ? `<span class="fpill warn">${+r.Waiting} waiting for you</span>` : `<span class="fpill bad">${esc(r.Status)}</span>`, NH.starUrl ? `<a class="fbtn" href="${esc(NH.starUrl)}" target="_blank" rel="noopener">Approve in STAR ↗</a>` : '<button class="fbtn" data-tab="nh">Review</button>'));
+  const renRows = d.ren.map(r => fRow(r.t.name, role(r), esc(lastFo(r)) + (r.rec ? ' · ' + esc(r.rec.label) : ''), `<span class="fpill${r.renewal <= 30 ? ' warn' : ''}">ends in ${r.renewal} day${r.renewal === 1 ? '' : 's'}</span>`, '<button class="fbtn" data-tab="mail">E-mail template</button>'));
+  const tile = (n, t, cls) => `<div class="ftile ${n ? cls : ''}"><b>${n}</b><span>${t}</span></div>`;
+  return `<div class="xstack focus">
+    <div class="fhead"><div><h3>${esc(shortC(c))} · what needs you</h3><p class="muted small">Start at the top. Open a group to see the names and act from there.</p></div>${pick || `<span class="flock"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Only your center</span>`}</div>
+    <div class="ftiles">${tile(d.foLate, 'FOs overdue', 'bad')}${tile(d.pip.length, 'PIP decisions', 'warn')}${tile(d.nh.length, 'new hires waiting for you', 'warn')}${tile(d.ren.length, 'renewals in 60 days', '')}</div>
+    ${focusSec('fo', 'Formal Observation to do', 'Developing / Proficient every 2 weeks · High Impact monthly · new hires by day 30', `${d.foLate ? `<span class="fpill bad">${d.foLate} overdue</span>` : ''}${d.fo.length - d.foLate ? `<span class="fpill">${d.fo.length - d.foLate} due this week</span>` : ''}`, foRows, 'All on time')}
+    ${focusSec('pip', 'PIP recommendations', '2 FOs below 3.00 in a row → do the PIP check with your CM', `<span class="fpill warn">${d.pip.length} to decide</span>`, pipRows, 'Nothing to decide')}
+    ${focusSec('nh', 'New hire checklist approvals', 'Steps your new teachers finished and are waiting for your OK in STAR', `<span class="fpill warn">${d.nh.length} waiting</span>`, nhRows, NH.loaded ? 'Nothing waiting' : 'Loading…')}
+    ${focusSec('ren', 'Contract renewals', 'Contracts ending in the next 60 days · talk to your CM early', `<span class="fpill">${d.ren.length} coming</span>`, renRows, 'None in the next 60 days')}
+    <p class="tnote" style="text-align:left">From Center performance and the STAR new hire checklist. Something looks wrong (a teacher who left, a wrong center)? Send it through Team changes.</p></div>`;
+}
 function perfGo(c, nrp){
   PERF.open[c] = true; if (PERF.center && PERF.center !== c) PERF.center = ''; if (nrp) PERF.q = '';
   if (nrp && PERF.type !== 'all'){ const r = perfRows().find(x => x.t.nrp === nrp); if (r && (r.type === 'ta' || r.type === 'tl') && PERF.type === 'teach') PERF.type = 'all'; }
@@ -6966,7 +7035,19 @@ function actStatus(p, d){ const r = p.report || {};
   if (d.today < p.start) return { t: 'Not started', cls: '', k: 'wait' };
   if (r.pct == null) return { t: 'Started', cls: '', k: 'wait' };
   return r.pct >= (d.passPct || 80) ? { t: 'On track', cls: 'good', k: 'o' } : r.pct >= 50 ? { t: 'Needs a push', cls: 'warn', k: 'p' } : { t: 'Behind', cls: 'bad', k: 'b' }; }
-function actCell(w, N){ if (!w) return `<span class="actc fut">–</span>`;
+/** Table columns: first meeting ✓, W1–W3, mid-cycle ✓ (week of the mid-cycle check), the rest of the weeks, 360 ✓. */
+function actCols(W, p, d){ const cols = [{ k: 'start', t: 'Start', title: 'First meeting (start of the acting period)' }];
+  const mid = ((p && p.due) || {}).mid || '', start = p ? p.start : '';
+  let midAt = W; if (mid && start) { const a = parseD(start), b = parseD(mid); if (a && b) midAt = Math.max(1, Math.min(W, Math.floor((b - a) / (7 * 864e5)))); }
+  for (let i = 0; i < W; i++) { if (i === midAt) cols.push({ k: 'mid', t: 'Mid', title: 'Mid-cycle check (online meeting)' + (mid ? ', by ' + actDay(mid) : '') }); cols.push({ k: 'w', i }); }
+  if (midAt >= W) cols.push({ k: 'mid', t: 'Mid', title: 'Mid-cycle check' });
+  cols.push({ k: 'c360', t: '360', title: '360 review complete' }); return cols; }
+function actTick(p, k, d){
+  const done = k === 'start' ? !!p.checks.initial : k === 'mid' ? !!p.checks.mid : !!p.c360;
+  const ld = !!(d && d.kind === 'ld'), tip = (k === 'start' ? 'First meeting' : k === 'mid' ? 'Mid-cycle check' : '360 review') + (done ? ': done' : ': not yet');
+  const ic = done ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : '';
+  return k === 'c360' && ld ? `<button class="actc kick${done ? ' ok' : ''}" data-act="act_c360" data-v="${esc(p.nrp)}" data-done="${done ? '' : '1'}" title="${esc(tip)} · click to ${done ? 'untick' : 'tick'}" aria-pressed="${done}">${ic}</button>` : `<span class="actc kick${done ? ' ok' : ''}" title="${esc(tip)}">${ic}</span>`; }
+function actCell(w, N, p){ if (!w) return `<span class="actc fut">–</span>`;
   const n = Math.min(w.n, N), cls = w.n >= N ? 'ok' : w.open ? 'now' : w.n ? 'half' : 'miss';
   return `<span class="actc ${cls}" title="Week of ${esc(actDay(w.w))}: ${w.n} reported${w.open && w.n < N ? ', open until Sunday' : ''}">${n}/${N}</span>`; }
 function actWeekRange(w){ const a = parseD(w); if (!a) return w; const b = new Date(a); b.setDate(b.getDate() + 6); return a.getDate() + (a.getMonth() === b.getMonth() ? '' : ' ' + a.toLocaleDateString('en-GB', { month:'short' })) + '–' + b.toLocaleDateString('en-GB', { day:'numeric', month:'short' }); }
@@ -7091,16 +7172,16 @@ function actListHtml(d){
   const qcell = r => !r.reported ? '<span class="small mut">no reports yet</span>' : `<span class="small actqc">${r.well ? `<span class="actok">${r.well} done well</span>` : ''}${r.improve ? `<span class="actwarn">${r.improve} need improvement</span>` : ''}<span class="mut">${r.toReview ? r.toReview + ' to review' : 'all reviewed'}</span></span>`;
   const row = (p, s) => { const r = p.report || {}, ws = r.weeks || [];
     return `<tr class="tclick" data-act="act_open" data-v="${esc(p.nrp)}"><td><b>${esc(p.name)}</b><div class="mut small">${p.role} · ${esc(shortC(p.center))}${(p.assessors || []).length ? '' : ' · <span class="actlate">no assessor in Access</span>'}</div></td>
-      ${Array.from({ length: W }, (_, i) => `<td class="actcw">${d.today < p.start ? '<span class="actc fut">–</span>' : actCell(ws[i], N)}</td>`).join('')}
+      ${actCols(W, p, d).map(c => `<td class="actcw">${c.k === 'w' ? (d.today < p.start ? '<span class="actc fut">–</span>' : actCell(ws[c.i], N, p)) : actTick(p, c.k, d)}</td>`).join('')}
       <td class="num"><b class="${s.cls === 'bad' ? 'actlate' : s.cls === 'warn' ? 'actwarn' : s.cls === 'good' ? 'actok' : ''}">${r.pct == null ? '—' : r.pct + '%'}</b></td>
-      <td>${qcell(r)}</td><td class="nowrap">${actChecksChips(p, d)}</td><td><span class="xpill ${s.cls}">${esc(s.t)}</span></td></tr>`; };
+      <td>${qcell(r)}</td><td><span class="xpill ${s.cls}">${esc(s.t)}</span></td></tr>`; };
   return `<div class="xstack acting">
     <section class="xcard"><div class="actov-h"><div><span class="eyebrow">Acting period · ${esc(actDay(ps[0] ? ps[0].start : ''))} – ${esc(actDay(d.cutoff))} · week ${cur} of ${W}</span><h3 style="margin:2px 0 0">Who is on track</h3></div>
       ${ld ? `<div class="xrow" style="gap:8px;flex-wrap:wrap"><button class="xbtn sm" data-act="act_queue" ${toReview ? '' : 'disabled'}>Quality check: ${toReview} to review</button><button class="xbtn sm ghost" data-act="act_remind" data-w="candidates" ${behind.length && !ACT.busy ? '' : 'disabled'}>Remind the ${behind.length} who are behind</button></div>` : ''}</div>
       <div class="actkpi"><div><b>${ps.length}</b><span>candidates</span></div><div><b>${avg == null ? '—' : avg + '%'}</b><span>average weekly compliance (${N} a week)</span></div>
         <div><b class="actok">${cnt('o')}</b><span>on track</span></div><div><b class="actwarn">${cnt('p')}</b><span>need a push</span></div><div><b class="actlate">${cnt('b')}</b><span>behind</span></div></div></section>
     <section class="xcard"><div class="thd"><h3 style="margin:0">The journey</h3></div><ol class="actjr">${steps.map(([n, w, c, pc, t]) => `<li><div class="actjr-bar"><div class="${t}" style="width:${pc}%"></div></div><b>${n}</b><span class="mut small">${esc(w)}</span><span class="small ${t === 'bad' ? 'actlate' : t === 'blue' ? 'actblue' : ''}">${esc(c)}</span></li>`).join('')}</ol></section>
-    <section class="xcard"><div class="tscroll"><table class="tt actt"><thead><tr><th>Candidate</th>${Array.from({ length: W }, (_, i) => `<th class="actcw">W${i + 1}</th>`).join('')}<th class="num">Overall</th><th>Quality (L&amp;D)</th><th>Checkpoints</th><th>Status</th></tr></thead>
+    <section class="xcard"><div class="tscroll"><table class="tt actt"><thead><tr><th>Candidate</th>${actCols(W, ps[0], d).map(c => c.k === 'w' ? `<th class="actcw">W${c.i + 1}</th>` : `<th class="actcw actck-h" title="${esc(c.title)}">${c.t}</th>`).join('')}<th class="num">Overall</th><th>Quality (L&amp;D)</th><th>Status</th></tr></thead>
       <tbody>${ps.map((p, i) => row(p, actStatus(p, d))).join('') || `<tr><td colspan="${W + 5}" class="mut">No acting candidates in your center.</td></tr>`}</tbody></table></div>
       <p class="tnote" style="text-align:left">Each week needs at least ${N} deliverables reported (what they did + an evidence link): ${N}/${N} = complete. Overall = reports counted up to ${N} a week ÷ (${N} × finished weeks); the open week counts once it is complete. Quality: L&amp;D marks each report Done well or Needs improvement. Checkpoints: I initial, M mid-cycle (online meeting, blue = scheduled), F final review; red = overdue. Tap a name for the full report.</p></section>
     ${started ? `<p class="mut small" style="margin:0">Weekly updates until <b>${esc(actDay(d.cutoff))}</b>, then the report is final and results are shared. A weekly report e-mail goes out every Monday to L&amp;D, each candidate and their center team.${ld ? ` Friday reminder to candidates with fewer than ${N} this week: ${d.auto ? 'on' : 'off (add <b>acting_auto_reminders</b> = <b>yes</b> in Settings to turn it on)'}.` : ''}</p>` : ''}</div>`;
@@ -7190,6 +7271,9 @@ Object.assign(PERF_ACTS, {
   act_status: a => { const p = actCur(), v = actForm(p, ACT.d.week).items[a.dataset.k]; v.status = v.status === a.dataset.v ? '' : a.dataset.v; rerender(); },
   act_save: () => { const p = actCur(), f = actForm(p, ACT.d.week);
     actCall({ action:'update', nrp:p.nrp, items: Object.keys(f.items).filter(k => f.items[k].status || f.items[k].note || f.items[k].link).map(k => Object.assign({ item:k }, f.items[k])) }, () => { delete ACT.form[p.nrp]; toast('Saved. You can change it until Sunday.'); }); },
+  act_c360: a => actCall({ action:'c360', nrp:a.dataset.v, done:!!a.dataset.done }),
+  focus_tog: a => { const k = a.dataset.v; FOCUS.open[k] = !FOCUS.open[k]; rerender(); },
+  focus_reload: () => { PERF.loaded = false; PERF.err = ''; loadPerf(); rerender(); },
   act_stage: a => { const p = actCur(); if (+a.dataset.v !== p.stage) actCall({ action:'stage', nrp:p.nrp, stage:+a.dataset.v }); },
   act_chkopen: a => { const p = actCur(), c = p.checks[a.dataset.v] || {}; ACT.chk = { nrp:p.nrp, which:a.dataset.v, note:c.note || '', gaps:c.gaps || '', scores:(c.scores || [0, 0, 0, 0, 0]).slice(), adj:c.adj || 0, rec:c.rec || '', logok:!!c.logok, d5ok:!!c.d5ok }; rerender(); },
   act_chkclose: () => { ACT.chk = null; rerender(); },
@@ -7220,7 +7304,7 @@ document.addEventListener('change', e => { const t = e.target, ds = t.dataset ||
   else if (ds.actcb){ ACT.chk[ds.actcb] = t.checked; }
   else if (ds.actc === 'adj'){ ACT.chk.adj = +t.value || 0; rerender(); } });
 function CUR_TAB(){ const b = document.querySelector('[data-tab][aria-selected="true"]'); return b ? b.dataset.tab : ''; }
-window.TL2 = { render, load, startWith, loaded: () => S.loaded, nhCard, loadNH, loadPip };
+window.TL2 = { render, load, startWith, loaded: () => S.loaded, nhCard, loadNH, loadPip, focusBadge };
 // the app may have reopened on a tools page before this module existed (last tab remembered): draw that page now
 { const open = ['observe','audit','nh','pip','perf','tiers','acting','wk','life','mail','ldlinks','ldnews','ldho','ldreq','ldlist','ldfu','staff'].find(n => { const p = document.getElementById('panel-' + n); return p && !p.hidden; }); if (open) { try { render(open); } catch (e) {} } }
 load();
@@ -7416,7 +7500,7 @@ load();
 .t2 .actjr-bar{height:6px;border-radius:999px;background:var(--line);overflow:hidden;margin-bottom:6px}.t2 .actjr-bar>div{height:100%;background:var(--green)}.t2 .actjr-bar>div.bad{background:var(--green)}.t2 .actjr-bar>div.blue{background:#3b66b0}
 @media(max-width:900px){.t2 .actjr{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .t2 .actc{display:inline-block;min-width:38px;text-align:center;font-size:12.5px;font-weight:600;padding:5px 4px;border-radius:8px;background:var(--bg);color:var(--muted)}
-.t2 .actc.ok{background:var(--good-soft);color:var(--good)}.t2 .actc.half{background:var(--warn-soft);color:var(--warn)}.t2 .actc.miss{background:var(--bad-soft);color:var(--bad)}.t2 .actc.now{background:var(--card);border:1px dashed var(--line-strong);color:var(--muted)}.t2 .actc.fut{background:transparent;color:var(--line-strong)}
+.t2 .actc.ok{background:var(--good-soft);color:var(--good)}.t2 .actc.half{background:var(--warn-soft);color:var(--warn)}.t2 .actc.miss{background:var(--bad-soft);color:var(--bad)}.t2 .actc.now{background:var(--card);border:1px dashed var(--line-strong);color:var(--muted)}.t2 .actc.fut{background:transparent;color:var(--line-strong)}.t2 .actt th.actck-h{color:var(--muted);font-weight:500}.t2 button.actc.kick{cursor:pointer;font:inherit}.t2 button.actc.kick:hover{border-color:var(--green)}.t2 .actc.kick{min-width:0;width:26px;height:26px;padding:0;display:inline-grid;place-items:center;border-radius:7px;background:var(--card);border:1.5px solid var(--line-strong)}.t2 .actc.kick.ok{background:var(--green);border-color:var(--green);color:#fff}
 .t2 .actt .actcw{text-align:center;padding-left:3px;padding-right:3px}.t2 .actqc{display:flex;flex-direction:column;line-height:1.35;white-space:nowrap}
 .t2 .actck-c{display:inline-flex;width:24px;height:24px;align-items:center;justify-content:center;border-radius:7px;font-size:12px;font-weight:700;margin-right:4px;background:var(--bg);color:var(--muted)}
 .t2 .actck-c.done{background:var(--good-soft);color:var(--good)}.t2 .actck-c.late{background:var(--bad-soft);color:var(--bad)}.t2 .actck-c.set{background:#e6eefb;color:#234a8a}
@@ -7604,6 +7688,22 @@ load();
 .t2 .resrow{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .t2 .measure .xfield{min-width:90px}
 
+.t2 .focus .fhead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}.t2 .focus .fhead h3{margin:0;font-size:19px}.t2 .focus .fhead p{margin:3px 0 0}
+.t2 .focus .flock{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}.t2 .focus .fpick{display:flex;flex-direction:column;gap:4px;min-width:220px}
+.t2 .ftiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.t2 .ftile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.t2 .ftile b{font-size:22px;font-weight:600}.t2 .ftile span{font-size:12.5px;color:var(--muted)}.t2 .ftile.bad b{color:var(--bad)}.t2 .ftile.warn b{color:var(--warn)}
+.t2 .fsec{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.t2 .fsec-h{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:12px;padding:13px 16px;cursor:pointer}.t2 .fsec-h:disabled{cursor:default}.t2 .fsec-h:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.t2 .fic{width:34px;height:34px;border-radius:10px;background:var(--green-soft);color:var(--green-ink);display:grid;place-items:center;flex:none}
+.t2 .ft{flex:1;min-width:0}.t2 .ft b{display:block;font-size:15px;font-weight:600}.t2 .ft small{color:var(--muted);font-size:12.5px}
+.t2 .fpill{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--bg);color:var(--muted);white-space:nowrap}.t2 .fpill.warn{background:var(--warn-soft);color:var(--warn)}.t2 .fpill.bad{background:var(--bad-soft);color:var(--bad)}.t2 .fpill.ok{background:var(--good-soft);color:var(--good)}
+.t2 .fchev{color:var(--muted);transition:transform .2s;flex:none}.t2 .fsec.open .fchev{transform:rotate(180deg)}
+.t2 .frows{border-top:1px solid var(--line)}.t2 .frow{display:grid;grid-template-columns:1.3fr 1.7fr auto auto;gap:14px;align-items:center;padding:10px 16px;border-top:1px solid var(--line);font-size:14px}.t2 .frow:first-child{border-top:0}
+.t2 .fwho{display:flex;flex-direction:column;min-width:0}.t2 .fwho b{display:block;font-weight:600}.t2 .fwho small,.t2 .fmid{color:var(--muted);font-size:12.5px}
+.t2 .fbtn{font:inherit;font-size:13px;font-weight:600;color:var(--green-ink);background:var(--card);border:1.5px solid var(--green);border-radius:999px;padding:5px 14px;white-space:nowrap;cursor:pointer;text-decoration:none;display:inline-block}
+@media (max-width:720px){.t2 .ftiles{grid-template-columns:repeat(2,1fr)}.t2 .frow{grid-template-columns:1fr auto}.t2 .fmid{grid-column:1/-1}}
+.ldhome.focushome{border-left:4px solid var(--green)}
+.newtag{margin-left:auto;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:var(--yellow);color:#3a2c00}
 .ldhome{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);margin:0 0 14px}
 .ldhome .ntag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--surface-2)}
 .ldhome.fudue{border-left:4px solid #b3261e}.ldhome .fulate{font-size:11px;padding:1px 8px;border-radius:999px;background:#fbe4e2;color:#8f1d16}
