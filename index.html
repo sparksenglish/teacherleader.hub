@@ -6349,7 +6349,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.55 · 29 Nov 2026';
+const TL_BUILD = 'v14.56 · 29 Nov 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -6917,20 +6917,22 @@ function vTiers(){
   const wrows = [
     ...TIER_ORDER.map(t => ({ lbl: `${t} ${TIER_NAMES[t]}`, v: k => tierAt(k, t), top: true, sw: BANDS.find(b => b.t === t).k })),
     { lbl: 'No FO yet', v: k => tierAt(k, 'No FO'), mut: true },
-    { lbl: 'New into P1', v: newP1, good: true, gap: true }, { lbl: 'Dropped out of P1', v: outP1, bad: true },
+    { lbl: isMonth ? 'New into P1' : `New into P1 (goal ${d.p1Target || 15})`, v: newP1, good: true, gap: true, goal: true }, { lbl: 'Dropped out of P1', v: outP1, bad: true },
     { lbl: 'FOs by Teacher Leaders / STs', v: k => foN(k, 0), gap: true }, { lbl: 'FOs by AI (TwelveLabs)', v: k => foN(k, 1) } ];
-  const cellV = (r, k) => { const v = r.v(k); return v == null ? '<span class="mut">—</span>' : r.good && v ? `<b class="wgood">+${v}</b>` : r.bad && v ? `<b class="wbad">−${v}</b>` : v; };
+  const cellV = (r, k) => { const v = r.v(k); if (r.goal && !isMonth){ const g = d.p1Target || 15; return `<b class="${v >= g ? 'wgood' : v ? '' : 'mut'}">${v}</b><span class="mut"> / ${g}</span>`; } return v == null ? '<span class="mut">—</span>' : r.good && v ? `<b class="wgood">+${v}</b>` : r.bad && v ? `<b class="wbad">−${v}</b>` : v; };
   const wTable = pkeys.length ? `<div class="tscroll"><table class="tt twow"><thead><tr><th></th>${pkeys.map(k => `<th class="num"${isMonth ? '' : ` title="${esc(actWeekRange(k))}"`}>${esc(perLbl(k))}${isMonth ? '' : `<div class="mut tiny" style="font-weight:400">${esc(actWeekRange(k))}</div>`}</th>`).join('')}</tr></thead>
     <tbody>${wrows.map(r => `<tr class="${r.top ? 'ptop' : ''}${r.gap ? ' wgap' : ''}${r.mut ? ' wmut' : ''}"><td>${r.sw ? sw(r.sw) : ''}${esc(r.lbl)}</td>${pkeys.map(k => `<td class="num">${cellV(r, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="mut small">Nothing yet — the LMS copies Talent Density every day at 06:00.</p>';
-  const goal = d.p1Target || 15, mKey = String(d.today).slice(0, 7), mNew = d.changes.filter(c => String(c.date).slice(0, 7) === mKey && c.toTier === 'P1' && c.fromTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
-  const mOut = d.changes.filter(c => String(c.date).slice(0, 7) === mKey && c.fromTier === 'P1' && c.toTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
-  const curWk = perKey(d.today), wkFo = (d.fos || []).filter(f => perKey(f.d) === (isMonth ? perKey(d.today) : curWk) && cN(f.c)).length;
+  // the P1 goal is weekly: new P1 teachers in the current week (Mon–Sun)
+  const goal = d.p1Target || 15, wkOf = dt => { const x = parseD(dt); if (!x) return ''; x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); }, curWk = wkOf(d.today);
+  const mNew = d.changes.filter(c => wkOf(c.date) === curWk && c.toTier === 'P1' && c.fromTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
+  const mOut = d.changes.filter(c => wkOf(c.date) === curWk && c.fromTier === 'P1' && c.toTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
+  const wkFo = (d.fos || []).filter(f => wkOf(f.d) === curWk && cN(f.c)).length;
   const retOf = t => { const v = parseFloat(String(t.ret == null ? '' : t.ret).replace('%', '')); return isNaN(v) ? null : v <= 1 ? v * 100 : v; };
   const retAvg = t => { const l = cur.filter(x => x.tier === t).map(retOf).filter(v => v != null); return l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length) : null; };
   const rets = TIER_ORDER.map(t => [t, retAvg(t)]).filter(x => x[1] != null);
-  const p1Goal = `<div class="p1goal"><div class="p1g-top"><div><span class="eyebrow">P1 production · ${esc((parseD(mKey + '-01') || new Date()).toLocaleDateString('en-GB', { month:'long', year:'numeric' }))}</span>
-      <div class="p1g-n"><b>${mNew}</b> of ${goal} new P1 teachers${mOut ? ` <span class="mut small">· ${mOut} dropped out of P1</span>` : ''}</div></div>
-      <div class="p1g-side"><span class="mut small">FOs logged ${isMonth ? 'this month' : 'this week'}</span><b>${wkFo}</b></div></div>
+  const p1Goal = `<div class="p1goal"><div class="p1g-top"><div><span class="eyebrow">P1 production · Week ${isoWk(curWk)} · ${esc(actWeekRange(curWk))}</span>
+      <div class="p1g-n"><b>${mNew}</b> of ${goal} new P1 teachers this week${mOut ? ` <span class="mut small">· ${mOut} dropped out of P1</span>` : ''}</div></div>
+      <div class="p1g-side"><span class="mut small">FOs logged this week</span><b>${wkFo}</b></div></div>
     <div class="p1g-bar"><span style="width:${Math.min(100, Math.round(mNew / goal * 100))}%"></span></div>
     <p class="mut small" style="margin:8px 0 0">A teacher only moves to P1 after an observation, so P1 production follows the number of FOs done.${rets.length ? ` Class retention by tier: ${rets.map(([t, v]) => `<b>${t} ${v}%</b>`).join(' · ')}.` : ''}</p></div>`;
   const bandPeople = TIERS.band ? list : [];
