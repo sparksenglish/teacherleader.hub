@@ -6349,7 +6349,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.57 · 29 Nov 2026';
+const TL_BUILD = 'v14.58 · 29 Nov 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -6910,8 +6910,9 @@ function vTiers(){
   const fos = (d.fos || []).filter(f => cN(f.c) && (TIERS.who === 'all' || !/lead/i.test(f.p || '')));
   const pkeys = (() => { const out = [], t0 = parseD(d.today) || new Date(); for (let i = isMonth ? 5 : 7; i >= 0; i--){ const x = new Date(t0); if (isMonth){ x.setDate(1); x.setMonth(x.getMonth() - i); } else x.setDate(x.getDate() - 7 * i); out.push(perKey(ymd(x))); } return [...new Set(out)]; })();
   const inK = k => fos.filter(f => perKey(f.d) === k);
-  // teachers observed in the period, by the category of their latest FO in that period
-  const latest = k => { const m = {}; inK(k).forEach(f => { const id = f.n || f.d + Math.random(); if (!m[id] || m[id].d <= f.d) m[id] = f; }); return Object.values(m); };
+  // like Talent Density: each teacher counts once, in the week of their NEWEST observation, with that FO's category (Non Active included)
+  const newest = (() => { const m = {}; fos.forEach(f => { const id = f.n || f.d + Math.random(); if (!m[id] || m[id].d <= f.d) m[id] = f; }); return Object.values(m); })();
+  const latest = k => newest.filter(f => perKey(f.d) === k);
   const catN = (k, t) => latest(k).filter(f => f.cat === t).length;
   const wrows = [
     ...TIER_ORDER.map(t => ({ lbl: `${t} ${TIER_NAMES[t]}`, v: k => catN(k, t), top: true, sw: BANDS.find(b => b.t === t).k, goal: t === 'P1' })),
