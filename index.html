@@ -6349,7 +6349,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.54 · 29 Nov 2026';
+const TL_BUILD = 'v14.55 · 29 Nov 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -6903,7 +6903,8 @@ function vTiers(){
   const perSwitch = `<div class="ttabs sm">${[['week', 'Week on week'], ['month', 'Month on month']].map(([v, l]) => `<button class="ttab" data-act="tr_per" data-v="${v}" aria-pressed="${TIERS.per === v}">${l}</button>`).join('')}</div>`;
   // ---- week on week (or month on month): tiers from the last daily copy in each period, P1 production, FOs done ----
   const isMonth = TIERS.per === 'month', perKey = dt => { if (isMonth) return dt.slice(0, 7); const x = parseD(dt); if (!x) return ''; x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); };
-  const perLbl = k => isMonth ? (parseD(k + '-01') || new Date()).toLocaleDateString('en-GB', { month:'short', year:'2-digit' }) : tierDay(k);
+  const isoWk = k => { const x = parseD(k); if (!x) return ''; const th = new Date(x); th.setDate(th.getDate() + 3 - ((th.getDay() + 6) % 7)); const y0 = new Date(th.getFullYear(), 0, 4); return 1 + Math.round(((th - y0) / 864e5 - 3 + ((y0.getDay() + 6) % 7)) / 7); };
+  const perLbl = k => isMonth ? (parseD(k + '-01') || new Date()).toLocaleDateString('en-GB', { month:'short', year:'2-digit' }) : 'Week ' + isoWk(k);
   const leadNrp = new Set(d.rows.filter(t => /lead/i.test(t.pathway || '')).map(t => t.nrp)), whoN = n => TIERS.who === 'all' || !leadNrp.has(n);
   const cN = c => !TIERS.center || fNorm(c) === fNorm(TIERS.center);
   const pkeys = (() => { const out = [], t0 = parseD(d.today) || new Date(); for (let i = isMonth ? 5 : 7; i >= 0; i--){ const x = new Date(t0); if (isMonth){ x.setDate(1); x.setMonth(x.getMonth() - i); } else x.setDate(x.getDate() - 7 * i); out.push(perKey(ymd(x))); } return [...new Set(out)]; })();
@@ -6919,7 +6920,7 @@ function vTiers(){
     { lbl: 'New into P1', v: newP1, good: true, gap: true }, { lbl: 'Dropped out of P1', v: outP1, bad: true },
     { lbl: 'FOs by Teacher Leaders / STs', v: k => foN(k, 0), gap: true }, { lbl: 'FOs by AI (TwelveLabs)', v: k => foN(k, 1) } ];
   const cellV = (r, k) => { const v = r.v(k); return v == null ? '<span class="mut">—</span>' : r.good && v ? `<b class="wgood">+${v}</b>` : r.bad && v ? `<b class="wbad">−${v}</b>` : v; };
-  const wTable = pkeys.length ? `<div class="tscroll"><table class="tt twow"><thead><tr><th>${isMonth ? 'Month' : 'Week starting'}</th>${pkeys.map(k => `<th class="num">${esc(perLbl(k))}</th>`).join('')}</tr></thead>
+  const wTable = pkeys.length ? `<div class="tscroll"><table class="tt twow"><thead><tr><th></th>${pkeys.map(k => `<th class="num"${isMonth ? '' : ` title="${esc(actWeekRange(k))}"`}>${esc(perLbl(k))}${isMonth ? '' : `<div class="mut tiny" style="font-weight:400">${esc(actWeekRange(k))}</div>`}</th>`).join('')}</tr></thead>
     <tbody>${wrows.map(r => `<tr class="${r.top ? 'ptop' : ''}${r.gap ? ' wgap' : ''}${r.mut ? ' wmut' : ''}"><td>${r.sw ? sw(r.sw) : ''}${esc(r.lbl)}</td>${pkeys.map(k => `<td class="num">${cellV(r, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="mut small">Nothing yet — the LMS copies Talent Density every day at 06:00.</p>';
   const goal = d.p1Target || 15, mKey = String(d.today).slice(0, 7), mNew = d.changes.filter(c => String(c.date).slice(0, 7) === mKey && c.toTier === 'P1' && c.fromTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
   const mOut = d.changes.filter(c => String(c.date).slice(0, 7) === mKey && c.fromTier === 'P1' && c.toTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
