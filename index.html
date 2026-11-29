@@ -6349,7 +6349,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.56 · 29 Nov 2026';
+const TL_BUILD = 'v14.57 · 29 Nov 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -6905,36 +6905,32 @@ function vTiers(){
   const isMonth = TIERS.per === 'month', perKey = dt => { if (isMonth) return dt.slice(0, 7); const x = parseD(dt); if (!x) return ''; x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); };
   const isoWk = k => { const x = parseD(k); if (!x) return ''; const th = new Date(x); th.setDate(th.getDate() + 3 - ((th.getDay() + 6) % 7)); const y0 = new Date(th.getFullYear(), 0, 4); return 1 + Math.round(((th - y0) / 864e5 - 3 + ((y0.getDay() + 6) % 7)) / 7); };
   const perLbl = k => isMonth ? (parseD(k + '-01') || new Date()).toLocaleDateString('en-GB', { month:'short', year:'2-digit' }) : 'Week ' + isoWk(k);
-  const leadNrp = new Set(d.rows.filter(t => /lead/i.test(t.pathway || '')).map(t => t.nrp)), whoN = n => TIERS.who === 'all' || !leadNrp.has(n);
+  // Everything in this section comes from the master "Formal Observation" tab (one row per observation): the same numbers on top and in the table.
   const cN = c => !TIERS.center || fNorm(c) === fNorm(TIERS.center);
+  const fos = (d.fos || []).filter(f => cN(f.c) && (TIERS.who === 'all' || !/lead/i.test(f.p || '')));
   const pkeys = (() => { const out = [], t0 = parseD(d.today) || new Date(); for (let i = isMonth ? 5 : 7; i >= 0; i--){ const x = new Date(t0); if (isMonth){ x.setDate(1); x.setMonth(x.getMonth() - i); } else x.setDate(x.getDate() - 7 * i); out.push(perKey(ymd(x))); } return [...new Set(out)]; })();
-  const lastDay = k => dates.filter(dt => perKey(dt) === k).pop() || '';
-  const inP = (k, dt) => perKey(dt) === k;
-  const newP1 = k => d.changes.filter(c => inP(k, c.date) && c.toTier === 'P1' && c.fromTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
-  const outP1 = k => d.changes.filter(c => inP(k, c.date) && c.fromTier === 'P1' && c.toTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
-  const foN = (k, ai) => (d.fos || []).filter(f => inP(k, f.d) && f.ai === ai && cN(f.c)).length;
-  const tierAt = (k, t) => { const dt = lastDay(k); return dt ? (t === 'No FO' ? d.daily.filter(x => x.date === dt && inC(x.center)).reduce((a, x) => a + (x.noFo || 0), 0) : dayCount(dt, t)) : null; };
+  const inK = k => fos.filter(f => perKey(f.d) === k);
+  // teachers observed in the period, by the category of their latest FO in that period
+  const latest = k => { const m = {}; inK(k).forEach(f => { const id = f.n || f.d + Math.random(); if (!m[id] || m[id].d <= f.d) m[id] = f; }); return Object.values(m); };
+  const catN = (k, t) => latest(k).filter(f => f.cat === t).length;
   const wrows = [
-    ...TIER_ORDER.map(t => ({ lbl: `${t} ${TIER_NAMES[t]}`, v: k => tierAt(k, t), top: true, sw: BANDS.find(b => b.t === t).k })),
-    { lbl: 'No FO yet', v: k => tierAt(k, 'No FO'), mut: true },
-    { lbl: isMonth ? 'New into P1' : `New into P1 (goal ${d.p1Target || 15})`, v: newP1, good: true, gap: true, goal: true }, { lbl: 'Dropped out of P1', v: outP1, bad: true },
-    { lbl: 'FOs by Teacher Leaders / STs', v: k => foN(k, 0), gap: true }, { lbl: 'FOs by AI (TwelveLabs)', v: k => foN(k, 1) } ];
-  const cellV = (r, k) => { const v = r.v(k); if (r.goal && !isMonth){ const g = d.p1Target || 15; return `<b class="${v >= g ? 'wgood' : v ? '' : 'mut'}">${v}</b><span class="mut"> / ${g}</span>`; } return v == null ? '<span class="mut">—</span>' : r.good && v ? `<b class="wgood">+${v}</b>` : r.bad && v ? `<b class="wbad">−${v}</b>` : v; };
-  const wTable = pkeys.length ? `<div class="tscroll"><table class="tt twow"><thead><tr><th></th>${pkeys.map(k => `<th class="num"${isMonth ? '' : ` title="${esc(actWeekRange(k))}"`}>${esc(perLbl(k))}${isMonth ? '' : `<div class="mut tiny" style="font-weight:400">${esc(actWeekRange(k))}</div>`}</th>`).join('')}</tr></thead>
-    <tbody>${wrows.map(r => `<tr class="${r.top ? 'ptop' : ''}${r.gap ? ' wgap' : ''}${r.mut ? ' wmut' : ''}"><td>${r.sw ? sw(r.sw) : ''}${esc(r.lbl)}</td>${pkeys.map(k => `<td class="num">${cellV(r, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="mut small">Nothing yet — the LMS copies Talent Density every day at 06:00.</p>';
-  // the P1 goal is weekly: new P1 teachers in the current week (Mon–Sun)
+    ...TIER_ORDER.map(t => ({ lbl: `${t} ${TIER_NAMES[t]}`, v: k => catN(k, t), top: true, sw: BANDS.find(b => b.t === t).k, goal: t === 'P1' })),
+    { lbl: 'FOs done', v: k => inK(k).length, gap: true, bold: true },
+    { lbl: 'by Teacher Leaders / STs / L&D', v: k => inK(k).filter(f => !f.ai).length, sub: true },
+    { lbl: 'by AI (Vosaic / TwelveLabs)', v: k => inK(k).filter(f => f.ai).length, sub: true } ];
+  const cellV = (r, k) => { const v = r.v(k); if (r.goal && !isMonth){ const g = d.p1Target || 15; return `<b class="${v >= g ? 'wgood' : v ? '' : 'mut'}">${v}</b><span class="mut"> / ${g}</span>`; } return v ? (r.bold ? `<b>${v}</b>` : v) : '<span class="mut">0</span>'; };
+  const wTable = `<div class="tscroll"><table class="tt twow"><thead><tr><th></th>${pkeys.map(k => `<th class="num"${isMonth ? '' : ` title="${esc(actWeekRange(k))}"`}>${esc(perLbl(k))}${isMonth ? '' : `<div class="mut tiny" style="font-weight:400">${esc(actWeekRange(k))}</div>`}</th>`).join('')}</tr></thead>
+    <tbody>${wrows.map(r => `<tr class="${r.top ? 'ptop' : ''}${r.gap ? ' wgap' : ''}${r.sub ? ' wmut' : ''}"><td>${r.sw ? sw(r.sw) : ''}${r.sub ? '<span style="padding-left:14px"></span>' : ''}${esc(r.lbl)}${r.goal && !isMonth ? ` <span class="mut small">(goal ${d.p1Target || 15})</span>` : ''}</td>${pkeys.map(k => `<td class="num">${cellV(r, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const goal = d.p1Target || 15, wkOf = dt => { const x = parseD(dt); if (!x) return ''; x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); }, curWk = wkOf(d.today);
-  const mNew = d.changes.filter(c => wkOf(c.date) === curWk && c.toTier === 'P1' && c.fromTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
-  const mOut = d.changes.filter(c => wkOf(c.date) === curWk && c.fromTier === 'P1' && c.toTier !== 'P1' && inC(c.center) && whoN(c.nrp)).length;
-  const wkFo = (d.fos || []).filter(f => wkOf(f.d) === curWk && cN(f.c)).length;
+  const mNew = latest(curWk).filter(f => f.cat === 'P1').length, wkAll = inK(curWk), wkFo = wkAll.length, wkAi = wkAll.filter(f => f.ai).length;
   const retOf = t => { const v = parseFloat(String(t.ret == null ? '' : t.ret).replace('%', '')); return isNaN(v) ? null : v <= 1 ? v * 100 : v; };
   const retAvg = t => { const l = cur.filter(x => x.tier === t).map(retOf).filter(v => v != null); return l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length) : null; };
   const rets = TIER_ORDER.map(t => [t, retAvg(t)]).filter(x => x[1] != null);
   const p1Goal = `<div class="p1goal"><div class="p1g-top"><div><span class="eyebrow">P1 production · Week ${isoWk(curWk)} · ${esc(actWeekRange(curWk))}</span>
-      <div class="p1g-n"><b>${mNew}</b> of ${goal} new P1 teachers this week${mOut ? ` <span class="mut small">· ${mOut} dropped out of P1</span>` : ''}</div></div>
-      <div class="p1g-side"><span class="mut small">FOs logged this week</span><b>${wkFo}</b></div></div>
+      <div class="p1g-n"><b>${mNew}</b> of ${goal} teachers observed as P1 this week</div></div>
+      <div class="p1g-side"><span class="mut small">FOs done this week</span><b>${wkFo}</b><span class="mut tiny">${wkFo - wkAi} by people · ${wkAi} by AI</span></div></div>
     <div class="p1g-bar"><span style="width:${Math.min(100, Math.round(mNew / goal * 100))}%"></span></div>
-    <p class="mut small" style="margin:8px 0 0">A teacher only moves to P1 after an observation, so P1 production follows the number of FOs done.${rets.length ? ` Class retention by tier: ${rets.map(([t, v]) => `<b>${t} ${v}%</b>`).join(' · ')}.` : ''}</p></div>`;
+    <p class="mut small" style="margin:8px 0 0">From the Formal Observation tab (master sheet). A teacher only reaches P1 through an observation, so P1 production follows the FOs done.${rets.length ? ` Class retention by tier: ${rets.map(([t, v]) => `<b>${t} ${v}%</b>`).join(' · ')}.` : ''}</p></div>`;
   const bandPeople = TIERS.band ? list : [];
   return `<div class="xstack tiers">
     <div class="tfil"><select class="xinput sm" data-trf="center" aria-label="Center"><option value="">All centers</option>${centers.map(c => `<option ${c === TIERS.center ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
@@ -6945,7 +6941,7 @@ function vTiers(){
 
     ${sec('where', 'Where the teachers are', `${withFo} with an FO${noFo ? ` · ${noFo} without an FO yet` : ''}${base ? ` · change vs ${esc(winTxt)}` : ''}`, TIER_ORDER.map(tierBlock).join(''))}
 
-    ${sec('wow', isMonth ? 'Month on month' : 'Week on week', isMonth ? 'last 6 months · tiers from the last copy in each month' : 'last 8 weeks · tiers from the last copy in each week', p1Goal + perSwitch + wTable)}
+    ${sec('wow', isMonth ? 'Month on month' : 'Week on week', isMonth ? 'last 6 months · from the Formal Observation tab' : 'last 8 weeks · from the Formal Observation tab', p1Goal + perSwitch + wTable)}
 
     ${sec('moves', 'Changes since ' + esc(winTxt), `${down} down · ${up} up`, `${moves.length ? `<table class="tt"><thead><tr><th>Teacher</th><th>Center</th><th>From</th><th>To</th><th class="num">Score</th><th>Copied on</th></tr></thead><tbody>${moves.map(m => `<tr><td>${esc(m.name)}</td><td class="mut">${esc(m.center)}</td>
         <td class="nowrap">${bandLbl(m.fromBand)}</td><td class="nowrap"><b>${bandLbl(m.toBand)}</b></td><td class="num">${tierSc(m.fromScore)} → ${tierSc(m.toScore)}</td><td class="mut">${esc(tierDay(m.date))}</td></tr>`).join('')}</tbody></table>`
