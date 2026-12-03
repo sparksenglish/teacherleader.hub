@@ -5661,12 +5661,30 @@ function wkMineHist(){
       ${w.status ? `<button class="xbtn sm ghost" data-act="wk_hopen" data-w="${esc(w.week)}">${o ? 'Close' : 'Open slide'}</button>` : '<span></span>'}</div>
       ${o ? `<div class="wk2-hslide">${o === 'loading' ? '<p class="muted small">Loading…</p>' : wkSlideHtml(WK.center || (WK.d.centers || [])[0], wkNorm(o.data || {})) + (o.reply ? `<div class="wkm-rep">${o.reply}</div>` : '')}</div>` : ''}`; }).join('');
 }
+/* ---- HO update: the week's main reference deck, posted by L&D, shown on top of every center's Wednesday page ---- */
+function wkHoCard(edit){
+  const h = WK.d.ho, ld = WK.d.me.ld && !WK.preview;
+  if (ld && edit && WK.hoEdit){ const f = WK.hoEdit;
+    return `<section class="xcard wk2-ho edit"><div class="wk2-hoh"><span class="wk2-hoic">HO</span><div><b>HO update · ${esc(WK.d.phase.label)}</b><div class="muted small">Centers see this on top of their Wednesday page. Every admin gets edit access to the deck.</div></div></div>
+      <div class="wk2-f"><label for="ho-t">Title</label><input class="xinput" id="ho-t" data-hof="title" value="${esc(f.title || '')}" placeholder="e.g. HO update · Week ${esc(String(WK.d.phase.label || '').match(/\d+/) || '')}"></div>
+      <div class="wk2-f"><label for="ho-u">Deck link</label><input class="xinput" id="ho-u" data-hof="url" value="${esc(f.url || '')}" placeholder="https://docs.google.com/presentation/d/…"></div>
+      <div class="wk2-f long"><label for="ho-p">Key points <span class="muted small" style="font-weight:400">one per line</span></label><textarea class="xinput" id="ho-p" rows="4" data-hof="points" placeholder="New T2T script from 8 Dec&#10;Pre-test window closes Friday&#10;Holiday schedule: centers close 25 Dec">${esc(f.points || '')}</textarea></div>
+      <div class="xrow"><button class="xbtn sm primary" data-act="wk_hosave" ${WK.busy ? 'disabled' : ''}>Post for this week</button><button class="xbtn sm ghost" data-act="wk_hoedit" data-v="0">Cancel</button></div></section>`; }
+  if (!h) return ld && edit ? `<section class="xcard wk2-ho empty"><div class="wk2-hoh"><span class="wk2-hoic">HO</span><div><b>No HO update for this week yet</b><div class="muted small">Post the week's deck and key points — centers see it on top of their page.</div></div><button class="xbtn sm primary" data-act="wk_hoedit" data-v="1">Post the HO update</button></div></section>` : '';
+  const view = h.url ? h.url.replace(/\/edit(\?[^#]*)?(#.*)?$/, '/view') : '';
+  return `<section class="xcard wk2-ho"><div class="wk2-hoh"><span class="wk2-hoic">HO</span><div><b>${esc(h.title)}</b><div class="muted small">${h.thisWeek ? 'This week’s HO update' : 'Latest HO update (week of ' + esc(fmtD(h.week)) + ')'} · main reference for Wednesday${h.by ? ' · ' + esc(h.by) : ''}</div></div>
+      <span class="wk2-hob">${h.url ? (ld ? `<a class="xbtn sm" href="${esc(h.url)}" target="_blank" rel="noopener">Open to edit ↗</a>` : `<a class="xbtn sm" href="${esc(view)}" target="_blank" rel="noopener">Open the deck ↗</a>`) : ''}${ld && edit ? `<button class="xbtn sm ghost" data-act="wk_hoedit" data-v="1">${h.thisWeek ? 'Edit' : 'Post this week’s'}</button>` : ''}</span></div>
+    ${h.points.length ? `<ul class="wk2-hop">${h.points.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${ld && edit && h.editors && /^failed/.test(h.editors) ? `<p class="small" style="color:var(--bad);margin:6px 0 0">Could not give the admins edit access to the deck (${esc(h.editors.replace(/^failed:\s*/, ''))}). Share it from Drive, or make sure the LMS account owns or can share the file.</p>` : ''}</section>`;
+}
 function wkMineHtml(){
-  const d = WK.d, me = d.me, ph = d.phase, r = d.my, ro = ph.phase === 'locked' && !(r && r.unlocked) && !me.ld;
+  const d = WK.d, me = d.me, ph = d.phase, r = d.my, ro = WK.preview || (ph.phase === 'locked' && !(r && r.unlocked) && !me.ld);
   WK.data = wkNorm(WK.data); WK.sec = WK.sec || 'lnd';
   const center = WK.center || (d.centers[0] || '');
   if (WK.tab === 'past') return `${wkMineTop(center)}<section class="xcard wk2-hist"><h3>My past updates</h3><p class="muted small">Open a week to see the slide you sent.</p>${wkMineHist()}</section>`;
   return `${wkMineTop(center)}
+    ${WK.preview ? `<div class="wk2-prev"><b>Preview</b> — this is what ${esc(center)} sees. Nothing here is saved. <button class="xlink" data-act="wk_admin">Close the preview</button></div>` : ''}
+    ${wkHoCard(false)}
     ${wkStatusBand(r, ph, ro)}
     ${d.last && (!r || !r.sent) && d.last.data && !ro ? `<div class="wk2-note">New week. <button class="xlink" data-act="wk_copy">Copy last week's answers</button> and change what is different, or start fresh.</div>` : ''}
     <div class="wk2-navs" id="wk2Nav" role="navigation" aria-label="Sections">${wkNavHtml()}</div>
@@ -5675,10 +5693,10 @@ function wkMineHtml(){
       <div>${wkCardHtml(ro)}</div>
       <aside class="xcard wk2-side"><div class="xrow xbetween"><b>Your slide</b><span class="muted small">updates as you type</span></div>
         <div id="wkSlide">${wkSlideHtml(center, WK.data)}</div>
-        ${ro ? '<div class="callout small">This week is closed, so it is read only.</div>' : `<div class="wk2-send"><button class="xbtn primary" data-act="wk_submit" ${WK.busy ? 'disabled' : ''}>${r && r.status === 'Submitted' ? 'Submit the changes' : 'Submit for Wednesday'}</button>
+        ${WK.preview ? '<div class="callout small">Preview only — the center submits from here.</div>' : ro ? '<div class="callout small">This week is closed, so it is read only.</div>' : `<div class="wk2-send"><button class="xbtn primary" data-act="wk_submit" ${WK.busy ? 'disabled' : ''}>${r && r.status === 'Submitted' ? 'Submit the changes' : 'Submit for Wednesday'}</button>
           <button class="xbtn ghost" data-act="wk_save" ${WK.busy ? 'disabled' : ''}>Save draft</button></div>
           <p class="muted small" id="wkSendNote">${wkSendNote()}</p>`}
-        ${d.dashboard ? `<a class="xlink small" href="${esc(d.dashboard)}" target="_blank" rel="noopener">Open the Academic dashboard ↗</a>` : ''}</aside>
+        ${d.dashboard ? `<a class="xlink small" href="${esc(d.dashboard)}" target="_blank" rel="noopener">Open the Academic dashboard (Superset) ↗</a>` : ''}</aside>
     </div>`;
 }
 function wkMineTop(center){
@@ -5742,7 +5760,9 @@ function wkOverviewHtml(){
   const order = r => (flags[r.center].length ? 0 : 1) * 10 + (r.status === 'Submitted' ? 2 : r.status === 'Draft' ? 1 : 0);
   const list = rows.filter(r => !WK.filter || (WK.filter === 'flag' ? flags[r.center].length : r.status === WK.filter)).slice().sort((a, b) => order(a) - order(b) || a.center.localeCompare(b.center));
   const tile = (n, lab, cls, f) => `<button class="wk2-tile ${cls} ${WK.filter === f ? 'on' : ''}" data-act="wk_filter" data-v="${f}"><b>${n}</b><span>${lab}</span></button>`;
-  return `<div class="wk2-tiles">${tile(sub.length, 'sent' + (sub.filter(r => r.late).length ? ` · ${sub.filter(r => r.late).length} late` : ''), 'ok', 'Submitted')}${tile(draft.length, 'drafts', 'warn', 'Draft')}${tile(none.length, 'not started', 'bad', 'Not started')}${tile(nFlags, 'red flags', 'bad', 'flag')}
+  return `${wkHoCard(true)}
+    <div class="wk2-pvbar"><span class="muted small">See the page the way a center sees it:</span><select class="xinput" data-wkpv style="width:auto"><option value="">Preview as a center…</option>${rows.map(r => `<option value="${esc(r.center)}">${esc(r.center)}</option>`).join('')}</select></div>
+    <div class="wk2-tiles">${tile(sub.length, 'sent' + (sub.filter(r => r.late).length ? ` · ${sub.filter(r => r.late).length} late` : ''), 'ok', 'Submitted')}${tile(draft.length, 'drafts', 'warn', 'Draft')}${tile(none.length, 'not started', 'bad', 'Not started')}${tile(nFlags, 'red flags', 'bad', 'flag')}
       <div class="wk2-tile"><b>${qOpen.length}</b><span>questions for HO open</span></div></div>
     ${none.length + draft.length ? `<div class="wk2-note">${none.length + draft.length} center${none.length + draft.length > 1 ? 's have' : ' has'} not sent yet. <button class="xbtn sm" data-act="wk_remind" data-c="">E-mail them a reminder</button></div>` : ''}
     <div class="wk2-two">
@@ -6084,7 +6104,7 @@ Object.assign(LD_ACTS, {
   wk_refresh: () => { if (WK.dirty && !window.confirm('Refresh? What you typed and have not saved is replaced by what L\u0026D has.')) return;
     WK.dirty = false; WK.loaded = false; loadWk(true); },
   wk_perf: () => { PERF.preview = true; showTab('perf'); },
-  wk_admin: () => { WK.view = WK.back === 'weekread' ? 'weekread' : 'all'; WK.back = ''; WK.center = ''; rerender(false); },
+  wk_admin: () => { WK.preview = false; WK.view = WK.back === 'weekread' ? 'weekread' : 'all'; WK.back = ''; WK.center = ''; rerender(false); },
   wk_view: a => { WK.view = a.dataset.v; if (a.dataset.v === 'hist') WK.hist = null; rerender(false); },
   wk_filter: a => { WK.filter = a.dataset.v || ''; rerender(false); },
   wk_mf: a => { WK.mf = a.dataset.v; rerender(false); },
@@ -6112,6 +6132,10 @@ Object.assign(LD_ACTS, {
     s[3].forEach(f => { if (au[f[0]] != null && String(au[f[0]]).trim()) wkSet(s[0], f[0], String(au[f[0]])); });
     WK.dirty = true; rerender(false); },
   wk_save: () => wkSend('save'),
+  wk_hoedit: a => { const h = WK.d.ho; WK.hoEdit = a.dataset.v === '1' ? { title: h && h.thisWeek ? h.title : '', url: h && h.thisWeek ? h.url : '', points: h && h.thisWeek ? h.points.join('\n') : '' } : null; rerender(false); },
+  wk_hosave: () => { const f = WK.hoEdit || {}; if (!String(f.title || '').trim()){ toast('Give it a title first', true); return; }
+    wkCall('weeklyAdmin', JSON.stringify({ act:'ho', week:WK.d.week, title:f.title, url:f.url, points:f.points })).then(o => { WK.hoEdit = null; rerender(false);
+      const sh = (o.hoResult || {}).shared || ''; toast(/^failed/.test(sh) ? 'Posted — but the deck could not be shared with the admins' : 'HO update posted' + (sh ? ' · admins can edit the deck' : '')); }).catch(() => {}); },
   wk_sec: a => { WK.sec = a.dataset.v; rerender(false); const c = document.querySelector('.wk2-card'); if (c && c.getBoundingClientRect().top < 0) c.scrollIntoView({ block:'start' }); },
   wk_tab: a => { WK.tab = a.dataset.v; rerender(false); },
   wk_qadd: () => { wkItems('qna').push({ topic:'', highlight:'' }); WK.dirty = true; rerender(false);
@@ -6133,7 +6157,7 @@ Object.assign(LD_ACTS, {
     wkCall('weeklyAdmin', JSON.stringify({ act:'priority', center:c, week:WK.d.week, on:on, note:note })).then(() => { rerender(false); toast(on ? c + ' is on the agenda' : c + ' taken off'); }).catch(() => {}); },
   wk_unlock: a => wkCall('weeklyAdmin', JSON.stringify({ act:'unlock', center:a.dataset.c, week:WK.d.week, on:a.dataset.on === '1' }))
     .then(() => { rerender(false); toast(a.dataset.on === '1' ? 'Opened for ' + a.dataset.c : 'Closed again'); }).catch(() => {}),
-  wk_read: a => { WK.center = a.dataset.c; WK.view = 'mine';
+  wk_read: a => { WK.center = a.dataset.c; WK.view = 'mine'; WK.preview = !!a.dataset.preview;
     api('getWeeklyOne', a.dataset.c, WK.d.week).then(t => { const o = JSON.parse(t);
       WK.d.my = o.row; WK.d.auto = o.auto; WK.d.last = o.last; WK.data = wkNorm(o.row && o.row.data ? JSON.parse(JSON.stringify(o.row.data)) : {}); WK.dirty = false; WK.tab = ''; WK.sec = 'lnd'; wkAutoFill(); rerender(false); }).catch(e => toast(String(e.message || e), true)); },
   speed_copy: () => copy(window.tlTimingReport ? window.tlTimingReport() : 'No speed log on this device.'),
@@ -6181,6 +6205,8 @@ document.addEventListener('toggle', e => { const t = e.target;
   if (t && t.dataset && t.dataset.wkmg) { WK.mopen = WK.mopen || {}; WK.mopen[t.dataset.wkmg] = t.open; }
 }, true);
 document.addEventListener('change', e => { if (e.target.matches && e.target.matches('[data-wkmcat]')) { WK.mcat = e.target.value; rerender(false); } });
+document.addEventListener('change', e => { const pv = e.target.closest && e.target.closest('[data-wkpv]'); if (pv && pv.value){ const b = document.createElement('button'); b.dataset.c = pv.value; b.dataset.preview = '1'; LD_ACTS.wk_read(b); } });
+document.addEventListener('input', e => { const f = e.target.dataset && e.target.dataset.hof; if (f && WK.hoEdit) WK.hoEdit[f] = e.target.value; });
 document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.wkrep; if (k != null) { WK.mdraft = WK.mdraft || {}; WK.mdraft[k] = e.target.value; } });
 document.addEventListener('change', e => { const ds = e.target.dataset;
   if (ds.wkd){ const [cat, k] = ds.wkd.split(':'); const it = wkItems(cat)[+k]; if (it){ it.decision = e.target.checked; WK.dirty = true; wkTick(); } }
@@ -6585,7 +6611,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.60 · 3 Dec 2026';
+const TL_BUILD = 'v14.61 · 3 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -8051,6 +8077,10 @@ load();
 .t2 .wk2-body>.xbtn,.t2 .wk2-part>.xbtn{align-self:flex-start}.t2 .wk2-f textarea,.t2 .wk2-f input{font-family:inherit}
 .t2 .wk2-nums{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px 12px}.t2 .wk2-nums .wk2-f.sm,.t2 .wk2-nums .wk2-f.mid{width:auto}.t2 .wk2-nums .wk2-f label{font-size:12.5px;font-weight:500;color:var(--muted)}
 .t2 .wk2-nums .wk2-f.mid{grid-column:span 2}
+.t2 .wk2-ho{border-left:4px solid #b4522f;padding:14px 16px;display:flex;flex-direction:column;gap:8px}.t2 .wk2-ho.empty{border-left-color:var(--line);background:var(--bg)}.t2 .wk2-ho.edit{gap:12px}
+.t2 .wk2-hoh{display:flex;gap:12px;align-items:center}.t2 .wk2-hoh>div{flex:1}.t2 .wk2-hoh b{font-size:15px}.t2 .wk2-hoic{width:34px;height:34px;border-radius:10px;background:#f6e6df;color:#8f3c1f;display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.t2 .wk2-hob{display:flex;gap:8px;flex-wrap:wrap}.t2 .wk2-hop{margin:0;padding-left:20px;font-size:13.5px;display:grid;gap:3px}
+.t2 .wk2-prev{background:#fff6e0;color:#6b4a00;border-radius:10px;padding:10px 14px;font-size:13.5px}.t2 .wk2-pvbar{display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .t2 .wk2-send{display:flex;gap:8px;flex-wrap:wrap}
 .t2 .wk2-hist h3{margin:0}.t2 .wk2-hrow{display:grid;grid-template-columns:90px 150px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);font-size:14px}.t2 .wk2-hslide{padding:4px 0 12px;max-width:640px}
 .t2 .wk2-tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}.t2 .wk2-tile{all:unset;box-sizing:border-box;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
