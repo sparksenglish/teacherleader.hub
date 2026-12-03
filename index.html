@@ -5421,9 +5421,15 @@ function loadWk(force){
     const r = WK.d.my;
     if (WK.d.me.ld){ if (!WK.view || WK.view === 'mine') WK.view = 'all'; }      // L&D lands on every center, not on a form
     else WK.center = WK.center || (WK.d.centers || [])[0] || '';
-    if (!WK.dirty) WK.data = r && r.data ? JSON.parse(JSON.stringify(r.data)) : {};
+    if (!WK.dirty){ WK.data = wkNorm(r && r.data ? JSON.parse(JSON.stringify(r.data)) : {}); wkAutoFill(); }
     render(); }).catch(e => { WK.err = String(e.message || e); WK.loaded = true; render(); });
 }
+/* Amplifying (1) and FO (8) come from the LMS: fill them in when they are still empty, so the slide has them straight away. */
+function wkAutoFill(){ const au = WK.d.auto || {}, ph = WK.d.phase || {};
+  if (ph.phase === 'locked' && !(WK.d.my && WK.d.my.unlocked) && !WK.d.me.ld) return;
+  (WK.d.sections || []).forEach(sec => { const a = au[sec[0]]; if (!a) return;
+    if (sec[3].some(f => wkHas((WK.data[sec[0]] || {})[f[0]]))) return;
+    sec[3].forEach(f => { if (a[f[0]] != null && String(a[f[0]]).trim()) (WK.data[sec[0]] = WK.data[sec[0]] || {})[f[0]] = String(a[f[0]]); }); }); }
 function wkCall(fn, payload){
   WK.busy = true; rerender(false);
   return api(fn, payload).then(t => { WK.d = JSON.parse(t); WK.busy = false; return WK.d; })
@@ -5513,6 +5519,254 @@ function wkCatHtml(c, ro, auto, open){
       ${ro ? '' : `<button class="xbtn sm" data-act="wk_iadd" data-c="${key}">Add a highlight or a question</button>`}</div>
   </details>`;
 }
+/* ---- Wednesday update v2: sections → one card at a time → the slide builds itself ----
+   Sections: the categories from the server (L&D, Project & Academic Ops, Center Operations) + Key focus + Questions for HO.
+   Nothing is required: whatever is empty shows as "not reported" on the slide. */
+const WK_COL = { lnd:'#1e5a40', proj:'#3f7fb0', ops:'#c9942b', focus:'#7a8a82', qna:'#9670a3' };
+const WK_SLIDE_NO = { s1:1, s2:2, s3:3, s4:4, s5:5, s6:6, s7:7, s8:8, s9:9, s10:10, s11:11, focus:12, qna:13 };
+const WK_TOPICS_DEF = ['Hiring / manpower', 'Perbantuan', 'Contract', 'Promotion', 'Demotion', 'Resignation', 'Incentive', 'Curriculum', 'Other'];
+/* Older weeks used other places for some answers: bring them into today's sections (only in memory; it is saved in the new shape next time). */
+function wkNorm(data){
+  const d = data || {}; d.items = d.items || {};
+  const q = d.items.qna = d.items.qna || [];
+  [['hire', 'Hiring / manpower'], ['curr', 'Curriculum']].forEach(([k, topic]) => { (d.items[k] || []).forEach(it => { if (String(it.highlight || it.topic || '').trim()) q.push(Object.assign({}, it, { topic, highlight: [it.topic, it.highlight].filter(Boolean).join(' — ') })); }); delete d.items[k]; });
+  const m = d.s15 || {}; const mp = [m.hiring && 'Hiring: ' + m.hiring, m.avail && 'Available: ' + m.avail, m.alloc].filter(Boolean).join(' · ');
+  if (mp && !q.some(x => x.fromS15)) q.push({ topic: 'Hiring / manpower', highlight: mp, fromS15: true });
+  if (d.s12 && String(d.s12.notes || '').trim()){ d.s10 = d.s10 || {}; if (!String(d.s10.slsa || '').trim()) d.s10.slsa = d.s12.notes; }
+  return d;
+}
+function wkSections(){
+  const cats = (WK.d.cats || []).filter(c => c[0] !== 'qna').map(c => ({ k: c[0], name: c[1], scope: c[2], qs: c[3] || [], secs: c[4] || [] }));
+  const qna = (WK.d.cats || []).find(c => c[0] === 'qna');
+  return cats.concat([{ k: 'focus', name: 'Key focus this week', scope: 'The one thing you will work on so the center performs better.', qs: [], secs: [] },
+    { k: 'qna', name: 'Questions for HO', scope: qna ? qna[2] : 'Hiring, contracts, promotion, demotion and anything else HO should answer.', qs: [], secs: [], opt: true }]);
+}
+const wkHas = v => String(v == null ? '' : v).trim() !== '';
+function wkPartDone(sec, data){ return sec[2].some(f => wkHas(((data || WK.data)[sec[0]] || {})[f[0]])); }
+function wkSecState(s, data){
+  data = data || WK.data;
+  if (s.k === 'focus') return wkHas(data.focus) ? { st: 'ok', txt: 'answered' } : { st: 'no', txt: 'not answered' };
+  if (s.k === 'qna'){ const n = ((data.items || {}).qna || []).filter(x => wkHas(x.highlight)).length; return { st: n ? 'ok' : 'opt', txt: n ? n + ' question' + (n > 1 ? 's' : '') : 'optional' }; }
+  const n = s.secs.filter(sec => wkPartDone(sec, data)).length, t = s.secs.length;
+  return { st: n === t ? 'ok' : n ? 'part' : 'no', txt: `${n} of ${t} parts`, n, t };
+}
+function wkProgress(data){ const ss = wkSections().filter(s => !s.opt); const st = ss.map(s => wkSecState(s, data).st);
+  return { done: st.filter(x => x === 'ok').length, started: st.filter(x => x !== 'no').length, tot: ss.length }; }
+function wkNavHtml(){
+  const cur = WK.sec || 'lnd';
+  return wkSections().map(s => { const st = wkSecState(s);
+    return `<button class="wk2-nav ${cur === s.k ? 'on' : ''}" data-act="wk_sec" data-v="${s.k}" style="--c:${WK_COL[s.k] || '#7a8a82'}">
+      <span class="wk2-bar"></span><span class="wk2-nt"><b>${esc(s.name)}</b><small>${st.st === 'ok' && s.k !== 'qna' ? '✓ ' : ''}${esc(st.txt)}</small></span></button>`; }).join('')
+;
+}
+const wkPh = f => f[4] ? `e.g. ${f[4]}` : '';
+function wkInput(sid, f, ro){
+  const id = `wk-${sid}-${f[0]}`, v = wkVal(sid, f[0]), t = f[2];
+  const lab = `<label for="${id}">${esc(f[1])}</label>${f[3] ? `<span class="wk2-help">${esc(f[3])}</span>` : ''}`;
+  if (t === 'long') return `<div class="wk2-f long">${lab}<textarea class="xinput" id="${id}" data-wk="${sid}:${f[0]}" rows="2" placeholder="${esc(wkPh(f))}" ${ro ? 'disabled' : ''}>${esc(v)}</textarea></div>`;
+  const suf = t === 'pct' ? '%' : '';
+  return `<div class="wk2-f ${t === 'short' ? 'mid' : 'sm'}">${lab}<span class="wk2-in"><input class="xinput" id="${id}" data-wk="${sid}:${f[0]}" value="${esc(String(v).replace(/%$/, suf ? '' : '%'))}" ${t === 'num' || t === 'pct' ? 'inputmode="decimal"' : ''} placeholder="${esc(f[4] || '')}" ${ro ? 'disabled' : ''}>${suf ? `<i>${suf}</i>` : ''}</span></div>`;
+}
+function wkPartHtml(sec, ro){
+  const a = (WK.d.auto || {})[sec[0]], done = wkPartDone(sec), no = WK_SLIDE_NO[sec[0]] || '';
+  const fromLms = a && sec[2].every(f => a[f[0]] == null || String(a[f[0]]) === String(wkVal(sec[0], f[0])));
+  const nums = sec[2].filter(f => f[2] !== 'long'), longs = sec[2].filter(f => f[2] === 'long');
+  return `<div class="wk2-part ${done ? 'done' : ''}" id="wkp-${sec[0]}"><div class="wk2-ph"><span class="wk2-no">${no}</span><b>${esc(sec[1])}</b>
+      ${a ? (fromLms && done ? '<span class="wk2-chip lms">Filled from your LMS</span>' : (!ro ? `<button class="xbtn sm ghost" data-act="wk_auto" data-s="${sec[0]}">Use my LMS numbers</button>` : '')) : `<span class="wk2-chip ${done ? 'ok' : ''}">${done ? '✓ answered' : 'empty · shows “not reported”'}</span>`}</div>
+    ${nums.length ? `<div class="wk2-nums">${nums.map(f => wkInput(sec[0], f, ro)).join('')}</div>` : ''}
+    ${longs.map(f => wkInput(sec[0], f, ro)).join('')}
+    ${a && a.why ? `<div class="wk2-help">${esc(a.why)}</div>` : ''}</div>`;
+}
+function wkHlHtml(cat, ro){
+  const items = wkItems(cat);
+  return `<div class="wk2-part hl"><div class="wk2-ph"><b>Highlight for HO</b><span class="muted small">optional</span></div>
+    <span class="wk2-help">Something HO should know or decide about this — it goes to the L&amp;D meeting view.</span>
+    ${items.map((it, k) => { const r = ((WK.d.my || {}).replies || {})[cat + ':' + k];
+      return `<div class="wk2-hl"><textarea class="xinput" rows="2" data-wki="${cat}:${k}:highlight" placeholder="e.g. 3 teachers still unsure how to score B11 — can L&amp;D run a short calibration?" ${ro ? 'disabled' : ''}>${esc(it.highlight || '')}</textarea>
+        <div class="wk2-hlrow"><label class="wk2-dec"><input type="checkbox" data-wkd="${cat}:${k}" ${it.decision ? 'checked' : ''} ${ro ? 'disabled' : ''}> Needs a decision from HO</label>${ro ? '' : `<button class="xlink" data-act="wk_idel" data-c="${cat}" data-k="${k}">Remove</button>`}</div>
+        ${r ? `<div class="wkm-rep"><b>L&amp;D: ${esc(r.status)}</b>${r.answer ? ` — ${esc(r.answer)}` : ''}</div>` : ''}</div>`; }).join('')}
+    ${ro ? '' : `<button class="xbtn sm" data-act="wk_iadd" data-c="${cat}">+ Add a highlight</button>`}</div>`;
+}
+function wkQnaHtml(ro){
+  const items = wkItems('qna'), topics = WK.d.topics || WK_TOPICS_DEF;
+  return `${items.map((it, k) => { const r = ((WK.d.my || {}).replies || {})['qna:' + k];
+    return `<div class="wk2-part"><div class="wk2-ph"><span class="wk2-no" style="background:#efe7f3;color:#6d4a7a">?</span><b>Question ${k + 1}</b>${ro ? '' : `<button class="xlink" style="margin-left:auto" data-act="wk_idel" data-c="qna" data-k="${k}">Remove</button>`}</div>
+      <div class="wk2-lab">What is it about?</div>
+      <div class="wk2-chips">${topics.map(t => `<button class="wk2-opt ${it.topic === t ? 'on' : ''}" data-act="wk_qtopic" data-k="${k}" data-v="${esc(t)}" ${ro ? 'disabled' : ''}>${esc(t)}</button>`).join('')}</div>
+      <div class="wk2-f long"><label for="wkq-${k}">Your question or request</label><textarea class="xinput" id="wkq-${k}" rows="2" data-wki="qna:${k}:highlight" placeholder="e.g. We need 1 more teacher for the January SK intake (6 new classes). Can we get perbantuan from BTR until hiring closes?" ${ro ? 'disabled' : ''}>${esc(it.highlight || '')}</textarea></div>
+      ${r ? `<div class="wkm-rep"><b>L&amp;D: ${esc(r.status)}</b>${r.answer ? ` — ${esc(r.answer)}` : ''}</div>` : ''}</div>`; }).join('')}
+    ${items.length ? '' : '<p class="muted small">No question this week. That is fine — this part is optional.</p>'}
+    ${ro ? '' : `<button class="xbtn sm" data-act="wk_qadd">+ Add a question</button>`}`;
+}
+function wkCardHtml(ro){
+  const ss = wkSections(), i = Math.max(0, ss.findIndex(s => s.k === (WK.sec || 'lnd'))), s = ss[i], prev = ss[i - 1], next = ss[i + 1];
+  const body = s.k === 'focus'
+    ? `<div class="wk2-part ${wkHas(WK.data.focus) ? 'done' : ''}"><div class="wk2-ph"><span class="wk2-no">12</span><b>Key focus</b></div>
+        <div class="wk2-f long"><label for="wk-focus">What will you focus on this week, and how will you know it worked?</label>
+        <textarea class="xinput" id="wk-focus" rows="2" data-wkf="focus" placeholder="e.g. Retention in SK2 Sat classes — call the 4 families and offer a Sunday slot; goal: 3 stay by Friday" ${ro ? 'disabled' : ''}>${esc(WK.data.focus || '')}</textarea></div></div>`
+    : s.k === 'qna' ? wkQnaHtml(ro)
+    : s.secs.map(sec => wkPartHtml(sec, ro)).join('') + wkHlHtml(s.k, ro);
+  return `<section class="xcard wk2-card" style="--c:${WK_COL[s.k]}">
+    <div class="wk2-ch"><div><span class="wk2-tag">${i + 1} of ${ss.length}</span><h3>${esc(s.name)}</h3><p class="muted small">${esc(s.scope)}</p></div></div>
+    ${s.qs.length ? `<details class="wk2-think"><summary>What to think about (${s.qs.length})</summary><ul>${s.qs.map(q => `<li>${esc(q)}</li>`).join('')}</ul></details>` : ''}
+    <div class="wk2-body">${body}</div>
+    <div class="wk2-foot">${prev ? `<button class="xbtn sm ghost" data-act="wk_sec" data-v="${prev.k}">← ${esc(prev.name)}</button>` : '<span></span>'}
+      ${next ? `<button class="xbtn sm primary" data-act="wk_sec" data-v="${next.k}">Next: ${esc(next.name)} →</button>` : `<span class="muted small">Last section — check your slide and submit.</span>`}</div></section>`;
+}
+/* The slide, in the template's order. Empty parts say "not reported". */
+function wkSlideHtml(center, data){
+  data = data || {}; const v = (s, f) => String(((data[s] || {})[f]) == null ? '' : (data[s] || {})[f]).trim();
+  const pc = x => x && !/%/.test(x) && /^\d+([.,]\d+)?$/.test(x) ? x + '%' : x;
+  const NR = '<span class="wks-nr">not reported</span>';
+  const line = (lab, val) => val ? `<div>${lab ? `${lab}: ` : ''}<span class="wks-v">${esc(val)}</span></div>` : '';
+  const item = (no, cat, title, lines) => { const body = lines.filter(Boolean).join(''); return `<div class="wks-i" style="--c:${WK_COL[cat]}"><b>${no}. ${title}</b>${body || `<div>${NR}</div>`}</div>`; };
+  const qs = ((data.items || {}).qna || []).filter(x => wkHas(x.highlight));
+  const L = [
+    item(1, 'lnd', 'Amplifying Teacher Progress', [line('Current % amplifying', pc(v('s1', 'pct'))), [['hi', 'High Impact'], ['prof', 'Proficient'], ['dev', 'Developing'], ['unobs', 'Unobserved']].some(([f]) => v('s1', f)) ? `<div>${[['hi', 'High Impact'], ['prof', 'Proficient'], ['dev', 'Developing'], ['unobs', 'Unobserved']].map(([f, l]) => `${l} <span class="wks-v">${esc(v('s1', f) || '–')}</span>`).join(' · ')}</div>` : '']),
+    item(2, 'ops', 'Retention Update', [line('Retention rate', pc(v('s2', 'rate'))), line('Main reason for potential drop-off', v('s2', 'drop'))]),
+    item(3, 'ops', 'Trial / Paid Conversion', [line('Trial-to-paid conversion', pc(v('s3', 'conv'))), line('Key challenge', v('s3', 'chal'))]),
+    item(4, 'ops', 'International Teacher Completion', [line('Session #1', v('s4', 's1x')), line('Session #2', v('s4', 's2x'))]),
+    item(5, 'proj', 'T2T Completion', [line('Scheduled', v('s5', 'sched')), line('Conducted', v('s5', 'cond')), line('Confirmed to retain', v('s5', 'retain'))]),
+    item(6, 'proj', 'Class Engagement', [line('ClassDojo adoption', pc(v('s6', 'adopt'))), line('CMCU', pc(v('s6', 'cmcu'))), line('Insights', v('s6', 'ins'))])];
+  const R = [
+    item(7, 'proj', 'Pre-Test Update', [line('Pre-test adoption', pc(v('s7', 'adopt'))), line('Insights', v('s7', 'ins'))]),
+    item(8, 'lnd', 'Formal Observation', [line('Done FO', v('s8', 'done')), line('This week', v('s8', 'week')), line('Score avg', v('s8', 'avg'))]),
+    item(9, 'ops', 'NPS & CSAT', [line('NPS for Academic', v('s9', 'nps')), line('CSAT', v('s9', 'csat'))]),
+    item(10, 'lnd', 'Training Insights & SLSA Feedback', [line('', v('s10', 'notes')), line('SLSA', v('s10', 'slsa'))]),
+    item(11, 'proj', 'Activity Tracker', [line('RCA', v('s11', 'rca'))]),
+    item(12, 'focus', 'Key Focus This Week', [line('', String(data.focus || '').trim())]),
+    item(13, 'qna', 'QnA', qs.map(x => `<div>${x.topic ? `<span class="wks-tp">[${esc(x.topic)}]</span> ` : ''}<span class="wks-v">${esc(x.highlight)}</span></div>`))];
+  return `<div class="wk2-slide"><div class="wks-tt"><b>${esc(center || '')}</b><span class="wks-logo">Sparks<i>English</i></span></div>
+    <div class="wks-cols"><div class="wks-col">${L.join('')}</div><div class="wks-col">${R.join('')}</div></div></div>`;
+}
+function wkStatusBand(r, ph, ro){
+  const p = wkProgress(), sub = r && r.status === 'Submitted';
+  const due = ph.phase === 'open' ? `Due ${esc(ph.dueText)} · ${wkLeft(ph.msLeft)}` : ph.phase === 'late' ? `Past the deadline · still open until ${esc(ph.lockText)}` : r && r.unlocked ? 'Closed, but L&D opened it for you' : `Closed ${esc(ph.lockText)}`;
+  return `<div class="wk2-band"><span class="wk2-ring" style="--p:${Math.round(p.done / p.tot * 100)}"><span>${p.done}/${p.tot}</span></span>
+    <div class="wk2-bt"><b>${esc(ph.label)}</b><span class="muted small">${p.done} of ${p.tot} sections answered${sub ? ` · <b>submitted${r.late ? ' late' : ''} ${esc(wkWhen(r.sent))}</b>` : ''}. Submit whenever you are ready.</span></div>
+    <span class="wk2-chip ${ph.phase === 'open' ? 'warn' : ph.phase === 'late' ? 'bad' : ''}">${due}</span>
+    <span class="wk2-chip" id="wkSaved">${esc(WK.saved || (WK.dirty ? 'Not saved yet' : r && r.at ? 'Saved ' + wkWhen(r.at) : 'Not saved yet'))}</span></div>`;
+}
+function wkMineHist(){
+  if (!WK.mh){ WK.mh = { loading: true, list: [], open: {} };
+    api('getWeeklyHistory', 12).then(t => { const o = JSON.parse(t), c = WK.center || (WK.d.centers || [])[0] || '';
+      WK.mh.list = [].concat(...(o.months || []).map(m => m.weeks)).map(w => Object.assign({ week: w.week, iso: w.iso, label: w.label, current: w.current }, (w.rows || []).find(r => r.center === c) || {})).filter(w => !w.current);
+      WK.mh.loading = false; rerender(false); }).catch(() => { WK.mh.loading = false; WK.mh.err = true; rerender(false); }); }
+  const h = WK.mh;
+  if (h.loading) return '<p class="muted small">Loading your past updates…</p>';
+  if (!h.list.length) return '<p class="muted small">No earlier weeks yet.</p>';
+  return h.list.map(w => { const st = w.status === 'Submitted' ? (w.late ? ['warn', 'Sent late'] : ['ok', 'Sent on time']) : w.status === 'Draft' ? ['bad', 'Draft, never sent'] : ['bad', 'Not sent'];
+    const o = h.open[w.week];
+    return `<div class="wk2-hrow"><b>Week ${esc(w.iso || '')}</b><span class="wk2-chip ${st[0]}">${st[1]}</span><span class="muted small">${esc(w.label || w.week)}${w.sent ? ' · sent ' + esc(wkWhen(w.sent)) : ''}</span>
+      ${w.status ? `<button class="xbtn sm ghost" data-act="wk_hopen" data-w="${esc(w.week)}">${o ? 'Close' : 'Open slide'}</button>` : '<span></span>'}</div>
+      ${o ? `<div class="wk2-hslide">${o === 'loading' ? '<p class="muted small">Loading…</p>' : wkSlideHtml(WK.center || (WK.d.centers || [])[0], wkNorm(o.data || {})) + (o.reply ? `<div class="wkm-rep">${o.reply}</div>` : '')}</div>` : ''}`; }).join('');
+}
+function wkMineHtml(){
+  const d = WK.d, me = d.me, ph = d.phase, r = d.my, ro = ph.phase === 'locked' && !(r && r.unlocked) && !me.ld;
+  WK.data = wkNorm(WK.data); WK.sec = WK.sec || 'lnd';
+  const center = WK.center || (d.centers[0] || '');
+  if (WK.tab === 'past') return `${wkMineTop(center)}<section class="xcard wk2-hist"><h3>My past updates</h3><p class="muted small">Open a week to see the slide you sent.</p>${wkMineHist()}</section>`;
+  return `${wkMineTop(center)}
+    ${wkStatusBand(r, ph, ro)}
+    ${d.last && (!r || !r.sent) && d.last.data && !ro ? `<div class="wk2-note">New week. <button class="xlink" data-act="wk_copy">Copy last week's answers</button> and change what is different, or start fresh.</div>` : ''}
+    <div class="wk2-navs" id="wk2Nav" role="navigation" aria-label="Sections">${wkNavHtml()}</div>
+    <p class="wk2-tip">Fill in what you have this week. Anything empty shows as <b>“not reported”</b> on your slide, and you can still submit.</p>
+    <div class="wk2-grid">
+      <div>${wkCardHtml(ro)}</div>
+      <aside class="xcard wk2-side"><div class="xrow xbetween"><b>Your slide</b><span class="muted small">updates as you type</span></div>
+        <div id="wkSlide">${wkSlideHtml(center, WK.data)}</div>
+        ${ro ? '<div class="callout small">This week is closed, so it is read only.</div>' : `<div class="wk2-send"><button class="xbtn primary" data-act="wk_submit" ${WK.busy ? 'disabled' : ''}>${r && r.status === 'Submitted' ? 'Submit the changes' : 'Submit for Wednesday'}</button>
+          <button class="xbtn ghost" data-act="wk_save" ${WK.busy ? 'disabled' : ''}>Save draft</button></div>
+          <p class="muted small" id="wkSendNote">${wkSendNote()}</p>`}
+        ${d.dashboard ? `<a class="xlink small" href="${esc(d.dashboard)}" target="_blank" rel="noopener">Open the Academic dashboard ↗</a>` : ''}</aside>
+    </div>`;
+}
+function wkMineTop(center){
+  return `<div class="wk2-top">${WK.d.me.ld ? `<button class="xbtn sm ghost" data-act="wk_admin">← All centers</button>` : ''}<b class="wk2-center">${esc(center)}</b>
+    <button class="xbtn sm ghost" data-act="wk_refresh" title="Check the time left and what L&amp;D can see">Refresh</button><div class="wk2-tabs"><button data-act="wk_tab" data-v="" aria-pressed="${WK.tab !== 'past'}">This week</button><button data-act="wk_tab" data-v="past" aria-pressed="${WK.tab === 'past'}">My past updates</button></div></div>`;
+}
+function wkSendNote(){ const ss = wkSections().filter(s => !s.opt), empty = [];
+  ss.forEach(s => { if (s.k === 'focus'){ if (!wkHas(WK.data.focus)) empty.push('Key focus'); } else s.secs.forEach(sec => { if (!wkPartDone(sec)) empty.push(sec[1]); }); });
+  return empty.length ? `You can submit now · ${empty.length} part${empty.length > 1 ? 's' : ''} will show “not reported”` : 'Everything is answered.'; }
+function wkLive(){
+  const c = WK.center || (WK.d.centers || [])[0] || '', sl = document.getElementById('wkSlide'), nav = document.getElementById('wk2Nav'), sn = document.getElementById('wkSendNote'), sv = document.getElementById('wkSaved');
+  if (sl) sl.innerHTML = wkSlideHtml(c, WK.data); if (nav) nav.innerHTML = wkNavHtml(); if (sn) sn.textContent = wkSendNote(); if (sv) sv.textContent = 'Not saved yet';
+  const ring = document.querySelector('.wk2-ring'); if (ring){ const p = wkProgress(); ring.style.setProperty('--p', Math.round(p.done / p.tot * 100)); ring.querySelector('span').textContent = `${p.done}/${p.tot}`; }
+  document.querySelectorAll('.wk2-part[id^="wkp-"]').forEach(el => { const sid = el.id.slice(4), sec = (WK.d.sections || []).find(x => x[0] === sid); if (sec) el.classList.toggle('done', wkPartDone([sec[0], sec[1], sec[3]])); });
+  if (WK.saveT) clearTimeout(WK.saveT);
+  WK.saveT = setTimeout(() => { if (WK.dirty && !WK.busy && document.getElementById('wkSlide')) wkSend('save', true); }, 20000);   // quiet autosave
+}
+/* ---- L&D overview: what needs attention, recurring issues, every center by category ---- */
+function wkFlags(c, data){
+  const n = (s, f) => wkmNum(((data || {})[s] || {})[f]), out = [];
+  const ret = n('s2', 'rate'); if (ret != null && ret < 70) out.push({ k: 'ret', cat: 'ops', txt: `retention ${ret}%` });
+  const fo = n('s8', 'week'); if (fo != null && fo === 0) out.push({ k: 'fo', cat: 'lnd', txt: 'no FO this week' });
+  const sc = n('s5', 'sched'), cd = n('s5', 'cond'); if (sc != null && cd != null && cd < sc) out.push({ k: 't2t', cat: 'proj', txt: `T2T ${cd} of ${sc}` });
+  const nps = n('s9', 'nps'); if (nps != null && nps < 8) out.push({ k: 'nps', cat: 'ops', txt: `NPS ${nps}` });
+  const amp = n('s1', 'pct'); if (amp != null && amp < 70) out.push({ k: 'amp', cat: 'lnd', txt: `amplifying ${amp}%` });
+  return out;
+}
+const WK_FLAG_NAMES = { ret: ['Retention below 70%', 'bad'], fo: ['No Formal Observation this week', 'bad'], t2t: ['T2T conducted below scheduled', 'warn'], nps: ['Academic NPS below 8', 'warn'], amp: ['Amplifying teachers below 70%', 'warn'] };
+function wkTexts(data){
+  const d = wkNorm(JSON.parse(JSON.stringify(data || {}))), t = [];
+  [['s2', 'drop'], ['s3', 'chal'], ['s6', 'ins'], ['s7', 'ins'], ['s11', 'rca'], ['s10', 'notes']].forEach(([s, f]) => { const v = String((d[s] || {})[f] || '').trim(); if (v) t.push(v); });
+  Object.keys(d.items || {}).forEach(k => (d.items[k] || []).forEach(it => { const v = [it.topic, it.highlight].filter(Boolean).join(' '); if (v.trim()) t.push(v); }));
+  if (String(d.focus || '').trim()) t.push(d.focus);
+  return t;
+}
+const wkThemeList = () => [['Hiring / manpower', /hiring|manpower|recruit|perbantuan|short of teacher|kurang guru|need (more|1|2|one|two|another) teachers?|vacan/i]].concat(WKM_CAUSES.map(k => [k[0], k[1]]));
+function wkThemes(all, prev){
+  const by = {};
+  Object.keys(all).forEach(c => { const tx = wkTexts(all[c].data).join(' \n ');
+    wkThemeList().forEach(([name, re]) => { if (re.test(tx)){ const g = by[name] = by[name] || { name, centers: [], again: [] }; g.centers.push(c);
+      if (prev[c] && re.test(wkTexts(prev[c].data).join(' '))) g.again.push(c); } }); });
+  return Object.values(by).sort((a, b) => b.centers.length - a.centers.length || b.again.length - a.again.length);
+}
+function wkCatCell(s, data, flags){
+  const st = wkSecState(s, data), fl = flags.filter(f => f.cat === s.k);
+  if (s.k === 'focus') return `<span class="wk2-cc ${st.st === 'ok' ? 'ok' : 'no'}">${st.st === 'ok' ? '✓' : '—'}</span>`;
+  if (s.k === 'qna'){ const q = ((data.items || {}).qna || []).filter(x => wkHas(x.highlight)); const tp = [...new Set(q.map(x => (x.topic || 'Other').split(' ')[0].toLowerCase()))];
+    return `<span class="wk2-cc ${q.length ? 'ok' : 'no'}">${q.length ? q.length + ' · ' + esc(tp.join(', ')) : '—'}</span>`; }
+  if (st.st === 'no' && !fl.length) return '<span class="wk2-cc no">—</span>';
+  return `<span class="wk2-cc ${fl.length ? 'flag' : st.st === 'ok' ? 'ok' : 'part'}">${st.n}/${st.t}${fl.length ? ' · ' + esc(fl.map(f => f.txt).join(', ')) : ''}</span>`;
+}
+function wkOverviewHtml(){
+  const d = WK.d, rows = d.rows || [], all = d.all || {}, prev = d.prev || {}, ss = wkSections();
+  const dataOf = c => wkNorm(JSON.parse(JSON.stringify((all[c] || {}).data || {})));
+  const flags = {}; rows.forEach(r => { flags[r.center] = r.status === 'Not started' ? [] : wkFlags(r.center, dataOf(r.center)); });
+  const groups = {}; Object.keys(flags).forEach(c => flags[c].forEach(f => { (groups[f.k] = groups[f.k] || []).push({ c, txt: f.txt }); }));
+  const qOpen = []; Object.keys(all).forEach(c => (((dataOf(c).items || {}).qna) || []).forEach((it, k) => { if (!wkHas(it.highlight)) return; const r = (all[c].replies || {})['qna:' + k]; if (!r || r.status !== 'Answered') qOpen.push({ c, it }); }));
+  const sub = rows.filter(r => r.status === 'Submitted'), draft = rows.filter(r => r.status === 'Draft'), none = rows.filter(r => r.status === 'Not started' || !r.status);
+  const nFlags = Object.values(flags).reduce((a, l) => a + l.length, 0), themes = wkThemes(all, prev).slice(0, 6), maxT = Math.max(1, ...themes.map(t => t.centers.length));
+  const chips = l => l.map(x => `<button class="wk2-c" data-act="wk_read" data-c="${esc(x.c)}">${esc(x.c.replace(/^SE-/, ''))}${x.txt ? ' · ' + esc(x.txt.replace(/^[a-z ]+ (?=\d)/i, '')) : ''}</button>`).join('');
+  const order = r => (flags[r.center].length ? 0 : 1) * 10 + (r.status === 'Submitted' ? 2 : r.status === 'Draft' ? 1 : 0);
+  const list = rows.filter(r => !WK.filter || (WK.filter === 'flag' ? flags[r.center].length : r.status === WK.filter)).slice().sort((a, b) => order(a) - order(b) || a.center.localeCompare(b.center));
+  const tile = (n, lab, cls, f) => `<button class="wk2-tile ${cls} ${WK.filter === f ? 'on' : ''}" data-act="wk_filter" data-v="${f}"><b>${n}</b><span>${lab}</span></button>`;
+  return `<div class="wk2-tiles">${tile(sub.length, 'sent' + (sub.filter(r => r.late).length ? ` · ${sub.filter(r => r.late).length} late` : ''), 'ok', 'Submitted')}${tile(draft.length, 'drafts', 'warn', 'Draft')}${tile(none.length, 'not started', 'bad', 'Not started')}${tile(nFlags, 'red flags', 'bad', 'flag')}
+      <div class="wk2-tile"><b>${qOpen.length}</b><span>questions for HO open</span></div></div>
+    ${none.length + draft.length ? `<div class="wk2-note">${none.length + draft.length} center${none.length + draft.length > 1 ? 's have' : ' has'} not sent yet. <button class="xbtn sm" data-act="wk_remind" data-c="">E-mail them a reminder</button></div>` : ''}
+    <div class="wk2-two">
+      <section class="xcard"><div class="xrow xbetween"><h3>Needs attention</h3><span class="muted small">found in the answers</span></div>
+        ${Object.keys(WK_FLAG_NAMES).filter(k => groups[k]).map(k => `<div class="wk2-att"><span class="wk2-ic ${WK_FLAG_NAMES[k][1]}">${WK_FLAG_NAMES[k][1] === 'bad' ? '!' : '▲'}</span>
+          <div><b>${WK_FLAG_NAMES[k][0]}</b> <span class="muted small">· ${groups[k].length} center${groups[k].length > 1 ? 's' : ''}</span><div class="wk2-cs">${chips(groups[k])}</div></div></div>`).join('')}
+        ${qOpen.length ? `<div class="wk2-att"><span class="wk2-ic warn">?</span><div><b>${qOpen.length} question${qOpen.length > 1 ? 's' : ''} for HO</b> <span class="muted small">· waiting for an answer</span>
+          <div class="wk2-cs">${qOpen.slice(0, 4).map(x => `<span class="wk2-c">${esc(x.c.replace(/^SE-/, ''))} · ${esc((x.it.topic || 'Other'))}</span>`).join('')}${qOpen.length > 4 ? `<span class="wk2-c">+${qOpen.length - 4}</span>` : ''}</div></div>
+          <button class="xbtn sm" data-act="wk_view" data-v="meeting">Answer</button></div>` : ''}
+        ${!Object.keys(groups).length && !qOpen.length ? '<p class="muted small">Nothing flagged yet.</p>' : ''}</section>
+      <section class="xcard"><div class="xrow xbetween"><h3>Recurring issues</h3><span class="muted small">what centers write about · this week</span></div>
+        ${themes.length ? themes.map(t => `<div class="wk2-iss"><div><b>${esc(t.name)}</b>${t.again.length ? `<div class="wk2-streak">${esc(t.again.map(c => c.replace(/^SE-/, '')).join(', '))} also raised it last week</div>` : `<div class="muted small">${esc(t.centers.map(c => c.replace(/^SE-/, '')).slice(0, 6).join(', '))}</div>`}</div>
+          <span class="wk2-tb"><i style="width:${t.centers.length / maxT * 100}%"></i></span><span class="muted small">${t.centers.length} center${t.centers.length > 1 ? 's' : ''}</span></div>`).join('') : '<p class="muted small">Not enough answers yet.</p>'}</section>
+    </div>
+    <section class="xcard"><div class="xrow xbetween"><h3>Every center at a glance${WK.filter ? ` · ${esc(WK.filter === 'flag' ? 'red flags' : WK.filter === 'Draft' ? 'drafts' : WK.filter.toLowerCase())} <button class="xlink" data-act="wk_filter" data-v="">show all</button>` : ''}</h3>
+      <span class="wk2-leg"><span class="wk2-cc ok">3/3</span> all answered <span class="wk2-cc part">1/3</span> some <span class="wk2-cc flag">flag</span> <span class="wk2-cc no">—</span> not reported</span></div>
+      <div class="tscroll"><table class="xtable wk2-tab"><thead><tr><th>Center</th><th>Status</th>${ss.map(s => `<th>${esc(s.k === 'lnd' ? 'L&D' : s.k === 'proj' ? 'Project & Academic' : s.k === 'ops' ? 'Operations' : s.k === 'focus' ? 'Key focus' : 'QnA')}</th>`).join('')}<th>Wednesday</th><th></th></tr></thead><tbody>
+      ${list.map(r => { const data = dataOf(r.center);
+        return `<tr><td><b>${esc(r.center.replace(/^SE-/, ''))}</b></td><td>${wkStatusPill(r)}</td>${ss.map(s => `<td>${r.status === 'Not started' || !r.status ? '<span class="wk2-cc no">—</span>' : wkCatCell(s, data, flags[r.center])}</td>`).join('')}
+          <td><button class="xbtn sm ${r.priority ? 'primary' : 'ghost'}" data-act="wk_pr" data-c="${esc(r.center)}" data-on="${r.priority ? 0 : 1}" title="${esc(r.note || '')}">${r.priority ? 'On the agenda' : 'Follow up'}</button></td>
+          <td class="xrow">${r.status === 'Submitted' || r.status === 'Draft' ? `<button class="xbtn sm ghost" data-act="wk_read" data-c="${esc(r.center)}">Read slide</button>` : ''}${r.status !== 'Submitted' ? `<button class="xbtn sm ghost" data-act="wk_remind" data-c="${esc(r.center)}">Remind</button>` : ''}${d.phase.phase === 'locked' ? `<button class="xbtn sm ghost" data-act="wk_unlock" data-c="${esc(r.center)}" data-on="${r.unlocked ? 0 : 1}">${r.unlocked ? 'Close again' : 'Open for them'}</button>` : ''}</td></tr>`; }).join('')}
+      </tbody></table></div>
+      <p class="muted small">Red flags first, then not sent. Follow up puts the center on Wednesday's agenda with your note.</p></section>`;
+}
 function vWeekly(){
   if (!WK.loaded){ loadWk(); return '<p class="muted">Loading…</p>'; }
   if (WK.err) return loadErrHtml(WK.err, 'wk_reload', true);
@@ -5520,26 +5774,7 @@ function vWeekly(){
   if (me.ld && (WK.view !== 'mine' || !WK.center)) return wkAdminHtml();
   if (!me.canRequest && !me.ld) return '<div class="callout">The Wednesday update is written by the Teacher Leader or the Center Manager.</div>';
   if (me.ld && !WK.center) return wkAdminHtml();
-  const r = d.my, ro = ph.phase === 'locked' && !(r && r.unlocked) && !me.ld, done = wkDone();
-  WK.data.items = WK.data.items || {};
-  const pct = Math.round(done.n / Math.max(done.tot, 1) * 100);
-  return `${me.ld ? `<div class="xrow"><button class="xbtn sm ghost" data-act="wk_admin">${WK.back === 'weekread' ? 'Back to that week' : 'Back to all centers'}</button></div>` : ''}
-    <div class="wkband ${ph.phase}">
-      <div><b>${esc(WK.center || (d.centers[0] || ''))}</b> · ${esc(ph.label)} · meeting ${esc(ph.meetText)}
-        <div class="small">${ph.phase === 'open' ? `Deadline <b>${esc(ph.dueText)}</b> · ${wkLeft(ph.msLeft)}`
-          : ph.phase === 'late' ? `<b>Past the Tuesday deadline.</b> You can still update until ${esc(ph.lockText)} · ${wkLeft(ph.msLeft)}`
-          : r && r.unlocked ? `Closed at ${esc(ph.lockText)}, but L&D has opened it for you.` : `Closed at ${esc(ph.lockText)}. Ask L&D if something must be changed.`}</div></div>
-      <div class="wkprog"><div class="wkbar"><i style="width:${pct}%"></i></div><span class="small">${done.n} of ${done.tot} numbers · ${done.items} highlight${done.items === 1 ? '' : 's'}${r && r.status === 'Submitted' ? ` · <b>submitted${r.late ? ' late' : ''}</b>` : ''}</span></div>
-    </div>
-    ${d.last && (!r || !r.sent) ? `<div class="callout small">Last week closed. Your update for ${esc(wkWhen(d.last.sent) || 'that week')} was ${d.last.status === 'Submitted' ? (d.last.late ? 'submitted late' : 'submitted on time') : 'never submitted'}. This is a new week — start again, or copy last week and change what is different.</div>` : ''}
-    ${wkRef(d)}
-    <div class="xcard wkfocus"><div class="xfield"><label for="wk-focus">Key focus this week<span class="wkhint">The one thing the center is putting first</span></label>
-      <input class="xinput" id="wk-focus" data-wkf="focus" value="${esc(WK.data.focus || '')}" ${ro ? 'disabled' : ''}></div></div>
-    <div class="wksecs">${(d.cats || []).map((c, i) => wkCatHtml(c, ro, d.auto, i === 0 || !!WK.open[c[0]])).join('')}</div>
-    ${ro ? '<div class="callout">This week is closed, so the fields are read only.</div>' : `<div class="wkbar2">
-      <button class="xbtn" data-act="wk_save" ${WK.busy ? 'disabled' : ''}>Save draft</button>
-      <button class="xbtn primary" data-act="wk_submit" ${WK.busy ? 'disabled' : ''}>${r && r.status === 'Submitted' ? 'Submit the changes' : 'Submit for Wednesday'}</button>
-      <span class="muted small">${WK.saved ? esc(WK.saved) : 'Your typing is kept while the page is open. Save to send it to L&D.'}</span></div>`}`;
+  return wkMineHtml();
 }
 function wkAdminHtml(){
   const d = WK.d, ph = d.phase, rows = d.rows || [];
@@ -5548,23 +5783,17 @@ function wkAdminHtml(){
   return `<div class="wkband ${ph.phase}">
       <div><b>${esc(ph.label)}</b> · meeting ${esc(ph.meetText)}
         <div class="small">Deadline ${esc(ph.dueText)} · closes ${esc(ph.lockText)} · ${ph.phase === 'locked' ? 'closed' : wkLeft(ph.msLeft)}</div></div>
-      <div class="wkkpis">${[['', 'All ' + rows.length], ['Submitted', sub.length + ' submitted'], ['Draft', draft.length + ' in progress'], ['Not started', none.length + ' not started']]
+      <div class="wkkpis" ${WK.view === 'all' ? 'hidden' : ''}>${[['', 'All ' + rows.length], ['Submitted', sub.length + ' submitted'], ['Draft', draft.length + ' in progress'], ['Not started', none.length + ' not started']]
         .map(([v, lab]) => `<button class="xpill ${v === 'Submitted' ? 'good' : v === 'Draft' ? 'warn' : v ? 'bad' : ''} ${WK.filter === v ? 'on' : ''}" data-act="wk_filter" data-v="${v}">${esc(lab)}</button>`).join('')}
         ${late.length ? `<span class="xpill warn">${late.length} late</span>` : ''}</div></div>
     ${pr.length ? `<section class="xstack"><h3>On the agenda for Wednesday (${pr.length})</h3>
       ${pr.map(r => `<article class="xcard"><div class="xrow xbetween"><div><b>${esc(r.center)}</b> ${wkStatusPill(r)}<div class="small">${esc(r.note || 'No reason written')}</div></div>
         <div class="xrow"><button class="xbtn sm ghost" data-act="wk_read" data-c="${esc(r.center)}">Read it</button><button class="xbtn sm ghost" data-act="wk_pr" data-c="${esc(r.center)}" data-on="0">Take off</button></div></div></article>`).join('')}</section>` : ''}
-    <div class="xrow"><button class="xbtn sm ${WK.view === 'all' ? 'primary' : 'ghost'}" data-act="wk_view" data-v="all">Every center</button>
+    <div class="xrow"><button class="xbtn sm ${WK.view === 'all' ? 'primary' : 'ghost'}" data-act="wk_view" data-v="all">This week</button>
       <button class="xbtn sm ${WK.view === 'meeting' ? 'primary' : 'ghost'}" data-act="wk_view" data-v="meeting">Meeting view</button>
       <button class="xbtn sm ${WK.view === 'hist' ? 'primary' : 'ghost'}" data-act="wk_view" data-v="hist">Past weeks</button>
       <button class="xbtn sm ghost" data-act="wk_csv">Download as CSV</button></div>
-    ${WK.view === 'weekread' ? wkWeekHtml() : WK.view === 'hist' ? wkHistHtml() : WK.view === 'meeting' ? wkMeetingHtml() : `${WK.filter ? `<p class="muted small">Showing ${esc(WK.filter === 'Draft' ? 'in progress' : WK.filter.toLowerCase())} only. <button class="xlink" data-act="wk_filter" data-v="">Show every center</button></p>` : ''}
-    <table class="xtable wktab"><thead><tr><th>Center</th><th>Status</th><th>Filled</th><th>Sent</th><th>By</th><th>Wednesday</th><th></th></tr></thead><tbody>
-      ${rows.filter(r => !WK.filter || r.status === WK.filter).map(r => `<tr><td><b>${esc(r.center)}</b></td><td>${wkStatusPill(r)}${r.unlocked ? ' <span class="muted small">opened</span>' : ''}</td>
-        <td class="n small">${r.filled.fields} / ${r.filled.total}</td><td class="small">${r.sent ? esc(wkWhen(r.sent)) : '—'}</td><td class="small">${esc(r.by || '')}</td>
-        <td><button class="xbtn sm ${r.priority ? 'primary' : 'ghost'}" data-act="wk_pr" data-c="${esc(r.center)}" data-on="${r.priority ? 0 : 1}">${r.priority ? 'On the agenda' : 'Mark for Wednesday'}</button></td>
-        <td class="xrow"><button class="xbtn sm ghost" data-act="wk_read" data-c="${esc(r.center)}">Read</button>${ph.phase === 'locked' ? `<button class="xbtn sm ghost" data-act="wk_unlock" data-c="${esc(r.center)}" data-on="${r.unlocked ? 0 : 1}">${r.unlocked ? 'Close again' : 'Open for them'}</button>` : ''}</td></tr>`).join('')}
-      </tbody></table>`}`;
+    ${WK.view === 'weekread' ? wkWeekHtml() : WK.view === 'hist' ? wkHistHtml() : WK.view === 'meeting' ? wkMeetingHtml() : wkOverviewHtml()}`;
 }
 /* ---- Meeting view (L&D): biggest drops, retention causes, similar questions grouped across centers, answer once for the group ---- */
 const WKM_METRICS = [['s2', 'rate', 'Retention'], ['s3', 'conv', 'Conversion'], ['s6', 'adopt', 'ClassDojo adoption'], ['s7', 'adopt', 'Pre-test adoption'],
@@ -5583,7 +5812,8 @@ const wkmNum = v => { const m = String(v == null ? '' : v).replace(',', '.').mat
 const wkmTok = t => new Set(String(t || '').toLowerCase().replace(/[^a-z0-9À-ɏ\s-]/g, ' ').split(/\s+/).map(w => w.replace(/(ing|es|s)$/, '')).filter(w => w.length > 2 && !WKM_STOP.has(w)));
 function wkmItems(){
   const d = WK.d, all = d.all || {}, cs = Object.keys(all).filter(c => all[c].status === 'Submitted').sort(), out = [];
-  cs.forEach(c => (d.cats || []).forEach(cat => (((all[c].data || {}).items || {})[cat[0]] || []).forEach((it, idx) => {
+  const nd = {}; cs.forEach(c => { nd[c] = wkNorm(JSON.parse(JSON.stringify(all[c].data || {}))); });
+  cs.forEach(c => (d.cats || []).forEach(cat => ((nd[c].items || {})[cat[0]] || []).forEach((it, idx) => {
     if (!String(it.highlight || it.topic || '').trim()) return;
     out.push({ c, cat: cat[0], catName: cat[1], idx, it, key: c + '|' + cat[0] + ':' + idx, rep: ((all[c].replies || {})[cat[0] + ':' + idx]) || null, tok: wkmTok((it.topic || '') + ' ' + (it.highlight || '')) });
   })));
@@ -5741,23 +5971,16 @@ function wkItemTick(cat, k, it){
   if (!el){ el = document.createElement('div'); el.className = 'wknudge'; const dec = card.querySelector('.wkdec'); card.insertBefore(el, dec); }
   el.textContent = msg;
 }
-function wkTick(sid){
-  const d = wkDone(), bar = document.querySelector('.wkbar i'), lab = document.querySelector('.wkprog .small');
-  if (bar) bar.style.width = Math.round(d.n / Math.max(d.tot, 1) * 100) + '%';
-  if (lab) lab.innerHTML = `${d.n} of ${d.tot} numbers · ${d.items} highlight${d.items === 1 ? '' : 's'}` + (WK.d.my && WK.d.my.status === 'Submitted' ? ` · <b>submitted${WK.d.my.late ? ' late' : ''}</b>` : '');
-  const cat = sid && (WK.d.cats || []).find(c => (c[4] || []).some(x => x[0] === sid)), card = cat && document.getElementById('wkc-' + cat[0]);
-  if (cat && card){ let n = 0, tot = 0;
-    (cat[4] || []).forEach(sec => sec[2].forEach(f => { tot++; if (String(wkVal(sec[0], f[0])).trim()) n++; }));
-    const c = card.querySelector('.wkcnt .muted.small'); if (c) c.textContent = tot ? `${n} of ${tot} numbers` : 'no numbers to fill';
-    card.classList.toggle('ok', tot > 0 && n === tot); card.classList.toggle('part', n > 0 && n < tot); }
-}
-function wkSend(act){
-  const d = wkDone();
-  if (act === 'submit' && d.n === 0 && !d.items){ toast('Fill something in first', true); return; }
-  if (act === 'submit' && !d.items && !window.confirm('No highlight anywhere. The numbers alone will not tell the meeting what is happening. Submit anyway?')) return;
-  if (act === 'submit' && d.sec < d.secTot && !window.confirm(`${d.secTot - d.sec} of the ${d.secTot} categories are still empty. Submit anyway?`)) return;
-  wkCall('weeklySave', JSON.stringify({ act, week: WK.d.week, center: WK.center || (WK.d.centers || [])[0] || '', data: WK.data }))
-    .then(() => { WK.dirty = false; WK.saved = act === 'submit' ? 'Submitted — L&D can see it' : 'Saved ' + new Date().toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
+function wkTick(){ wkLive(); }
+function wkSend(act, quiet){
+  const p = wkProgress(), anyQ = ((WK.data.items || {}).qna || []).some(x => wkHas(x.highlight));
+  if (act === 'submit' && !p.started && !anyQ){ toast('Answer at least one part first', true); return; }
+  const payload = JSON.stringify({ act, week: WK.d.week, center: WK.center || (WK.d.centers || [])[0] || '', data: WK.data });
+  if (quiet){   // autosave: no re-render, so the cursor stays where it is
+    WK.busy = true; api('weeklySave', payload).then(t => { const o = JSON.parse(t); WK.busy = false; if (!WK.d.me.ld) WK.d.my = o.my; WK.dirty = false;
+      WK.saved = 'Saved ' + new Date().toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }); const sv = document.getElementById('wkSaved'); if (sv) sv.textContent = WK.saved; }).catch(() => { WK.busy = false; });
+    return; }
+  wkCall('weeklySave', payload).then(() => { WK.dirty = false; WK.mh = null; WK.saved = act === 'submit' ? 'Submitted — L&D can see it' : 'Saved ' + new Date().toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
       rerender(false); toast(act === 'submit' ? 'Submitted for Wednesday' : 'Draft saved'); }).catch(() => {});
 }
 function wkCsv(){
@@ -5879,17 +6102,30 @@ Object.assign(LD_ACTS, {
   wk_all0: () => { WK.openAdm = {}; rerender(false); },
   wk_week: a => { WK.week = a.dataset.w; WK.view = 'weekread'; rerender(false); },
   wk_csv: () => wkCsv(),
-  wk_iadd: a => { const c = a.dataset.c; wkItems(c).push({ topic:'', highlight:'', evidence:'', impact:'', action:'', support:'', decision:false });
+  wk_iadd: a => { const c = a.dataset.c; wkItems(c).push({ topic:'', highlight:'', decision:false });
     WK.open[c] = true; WK.dirty = true; rerender(false);
-    setTimeout(() => { const el = document.getElementById(`wki-${c}-${wkItems(c).length - 1}-topic`); if (el) el.focus(); }, 30); },
+    setTimeout(() => { const el = document.querySelector(`[data-wki="${c}:${wkItems(c).length - 1}:highlight"]`); if (el) el.focus(); }, 30); },
   wk_idel: a => { const c = a.dataset.c, k = +a.dataset.k, it = wkItems(c)[k];
     if (String(it.highlight || it.topic || '').trim() && !window.confirm('Remove this item?')) return;
     wkItems(c).splice(k, 1); WK.open[c] = true; WK.dirty = true; rerender(false); },
   wk_auto: a => { const s = (WK.d.sections || []).find(x => x[0] === a.dataset.s), au = (WK.d.auto || {})[a.dataset.s]; if (!s || !au) return;
     s[3].forEach(f => { if (au[f[0]] != null && String(au[f[0]]).trim()) wkSet(s[0], f[0], String(au[f[0]])); });
-    const cat = (WK.d.cats || []).find(c => (c[4] || []).some(x => x[0] === s[0])); if (cat) WK.open[cat[0]] = true;
-    rerender(false); },
+    WK.dirty = true; rerender(false); },
   wk_save: () => wkSend('save'),
+  wk_sec: a => { WK.sec = a.dataset.v; rerender(false); const c = document.querySelector('.wk2-card'); if (c && c.getBoundingClientRect().top < 0) c.scrollIntoView({ block:'start' }); },
+  wk_tab: a => { WK.tab = a.dataset.v; rerender(false); },
+  wk_qadd: () => { wkItems('qna').push({ topic:'', highlight:'' }); WK.dirty = true; rerender(false);
+    setTimeout(() => { const el = document.getElementById('wkq-' + (wkItems('qna').length - 1)); if (el) el.focus(); }, 30); },
+  wk_qtopic: a => { const it = wkItems('qna')[+a.dataset.k]; if (!it) return; it.topic = a.dataset.v; WK.dirty = true;
+    a.parentNode.querySelectorAll('.wk2-opt').forEach(b => b.classList.toggle('on', b === a)); wkLive(); },
+  wk_hopen: a => { const w = a.dataset.w, h = WK.mh; if (!h) return; if (h.open[w]){ delete h.open[w]; rerender(false); return; }
+    h.open[w] = 'loading'; rerender(false);
+    api('getWeeklyOne', WK.center || (WK.d.centers || [])[0] || '', w).then(t => { const o = JSON.parse(t), row = o.row || {};
+      const reps = Object.values(row.replies || {}).filter(x => x && x.answer).map(x => `<b>L&amp;D:</b> ${esc(x.answer)}`).join('<br>');
+      h.open[w] = { data: row.data || {}, reply: reps }; rerender(false); }).catch(e => { delete h.open[w]; toast(String(e.message || e), true); rerender(false); }); },
+  wk_remind: a => { const c = a.dataset.c || '';
+    if (!window.confirm(c ? `E-mail ${c} a reminder?` : 'E-mail every center that has not sent its update yet?')) return;
+    wkCall('weeklyAdmin', JSON.stringify({ act:'remind', center:c, week:WK.d.week })).then(o => { rerender(false); toast((o.reminded || 0) + ' reminder' + (o.reminded === 1 ? '' : 's') + ' sent'); }).catch(() => {}); },
   wk_submit: () => wkSend('submit'),
   wk_pr: a => { const c = a.dataset.c, on = a.dataset.on === '1';
     const note = on ? (window.prompt('Why does ' + c + ' go on Wednesday\u2019s agenda?', '') || '') : '';
@@ -5899,7 +6135,7 @@ Object.assign(LD_ACTS, {
     .then(() => { rerender(false); toast(a.dataset.on === '1' ? 'Opened for ' + a.dataset.c : 'Closed again'); }).catch(() => {}),
   wk_read: a => { WK.center = a.dataset.c; WK.view = 'mine';
     api('getWeeklyOne', a.dataset.c, WK.d.week).then(t => { const o = JSON.parse(t);
-      WK.d.my = o.row; WK.d.auto = o.auto; WK.d.last = o.last; WK.data = o.row && o.row.data ? JSON.parse(JSON.stringify(o.row.data)) : {}; WK.dirty = false; rerender(false); }).catch(e => toast(String(e.message || e), true)); },
+      WK.d.my = o.row; WK.d.auto = o.auto; WK.d.last = o.last; WK.data = wkNorm(o.row && o.row.data ? JSON.parse(JSON.stringify(o.row.data)) : {}); WK.dirty = false; WK.tab = ''; WK.sec = 'lnd'; wkAutoFill(); rerender(false); }).catch(e => toast(String(e.message || e), true)); },
   speed_copy: () => copy(window.tlTimingReport ? window.tlTimingReport() : 'No speed log on this device.'),
   wk_copy: () => { const l = WK.d.last; if (!l || !l.data) return;
     if (!window.confirm('Copy last week\u2019s answers into this week? What you have typed is replaced.')) return;
@@ -5951,7 +6187,7 @@ document.addEventListener('change', e => { const ds = e.target.dataset;
 });
 document.addEventListener('input', e => { const ds = e.target.dataset;
   if (ds.wkd){ const [cat, k] = ds.wkd.split(':'); const it = wkItems(cat)[+k]; if (it){ it.decision = e.target.checked; WK.dirty = true; wkTick(); } return; }
-  if (ds.wkf){ WK.data[ds.wkf] = e.target.value; WK.dirty = true; const b = document.querySelector('.wkbar2 .muted'); if (b) b.textContent = 'Not saved yet'; return; }
+  if (ds.wkf){ WK.data[ds.wkf] = e.target.value; WK.dirty = true; wkLive(); return; }
   if (ds.wki){ const [cat, k, fid] = ds.wki.split(':'); const it = wkItems(cat)[+k]; if (it){ it[fid] = e.target.value; WK.dirty = true; wkTick();
       if (fid === 'highlight' || fid === 'topic') wkItemTick(cat, +k, it); }
     const b2 = document.querySelector('.wkbar2 .muted'); if (b2) b2.textContent = 'Not saved yet'; return; }
@@ -6349,7 +6585,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.59 · 3 Dec 2026';
+const TL_BUILD = 'v14.60 · 3 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -7778,6 +8014,57 @@ load();
 .t2 .wseg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--bg)}.t2 .wseg button{all:unset;cursor:pointer;font-size:12.5px;font-weight:500;padding:5px 12px;border-radius:999px;color:var(--muted)}
 .t2 .wseg button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08);font-weight:600}.t2 .wseg button:focus-visible{outline:2px solid var(--green)}
 .t2 .wchg{font-variant-numeric:tabular-nums;white-space:nowrap}
+.t2 .wk2-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.t2 .wk2-center{font-size:17px}
+.t2 .wk2-tabs{margin-left:auto;display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--bg)}.t2 .wk2-tabs button{all:unset;cursor:pointer;font-size:13px;font-weight:500;padding:6px 14px;border-radius:999px;color:var(--muted)}.t2 .wk2-tabs button[aria-pressed="true"]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.t2 .wk2-band{display:grid;grid-template-columns:auto 1fr auto auto;gap:14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.t2 .wk2-ring{--p:0;width:48px;height:48px;border-radius:50%;background:conic-gradient(var(--green) calc(var(--p)*1%),var(--bg) 0);display:grid;place-items:center}.t2 .wk2-ring span{width:38px;height:38px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-weight:700;font-size:13px}
+.t2 .wk2-bt{display:flex;flex-direction:column;gap:2px}.t2 .wk2-bt b{font-size:15px}
+.t2 .wk2-chip{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--bg);color:var(--muted);white-space:nowrap}.t2 .wk2-chip.warn{background:var(--warn-soft);color:var(--warn)}.t2 .wk2-chip.bad{background:var(--bad-soft);color:var(--bad)}.t2 .wk2-chip.ok,.t2 .wk2-chip.lms{background:var(--good-soft);color:var(--good)}
+.t2 .wk2-note{font-size:13.5px;background:var(--bg);border-radius:10px;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.t2 .wk2-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+.t2 .wk2-navs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.t2 .wk2-nav{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line)}.t2 .wk2-nav:hover{border-color:var(--c)}.t2 .wk2-nav.on{border-color:var(--c);box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 22%,transparent)}.t2 .wk2-nav:focus-visible{outline:2px solid var(--green)}
+.t2 .wk2-bar{height:4px;border-radius:4px;background:var(--c)}.t2 .wk2-nt{display:flex;flex-direction:column;gap:1px}.t2 .wk2-nt b{font-size:13.5px;font-weight:600;line-height:1.3}.t2 .wk2-nt small{font-size:12px;color:var(--muted)}
+.t2 .wk2-tip{font-size:12.5px;color:var(--muted);margin:-4px 2px 0}
+.t2 .wk2-card{border-top:4px solid var(--c);padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.t2 .wk2-ch h3{margin:2px 0 2px;font-size:19px}.t2 .wk2-tag{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}.t2 .wk2-ch p{margin:0}
+.t2 .wk2-think summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--green-ink)}.t2 .wk2-think ul{margin:6px 0 0;padding-left:20px;font-size:13.5px;color:var(--muted)}
+.t2 .wk2-body{display:flex;flex-direction:column;gap:12px}
+.t2 .wk2-part{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:var(--card);transition:border-color .2s}
+.t2 .wk2-part.done{border-color:color-mix(in srgb,var(--green) 35%,var(--line))}.t2 .wk2-part.hl{background:var(--bg);border-style:dashed}
+.t2 .wk2-ph{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.t2 .wk2-ph b{font-size:15px}.t2 .wk2-ph .wk2-chip,.t2 .wk2-ph .xbtn{margin-left:auto}
+.t2 .wk2-no{width:24px;height:24px;border-radius:7px;background:var(--bg);color:var(--ink);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.t2 .wk2-part.done .wk2-no{background:var(--green);color:#fff}
+.t2 .wk2-nums{display:flex;flex-wrap:wrap;gap:10px 14px}
+.t2 .wk2-f{display:flex;flex-direction:column;gap:4px}.t2 .wk2-f label,.t2 .wk2-lab{font-size:13.5px;font-weight:600}.t2 .wk2-help{font-size:12px;color:var(--muted)}
+.t2 .wk2-f.sm{width:150px}.t2 .wk2-f.mid{width:220px}.t2 .wk2-f.long textarea{min-height:74px;resize:vertical;font-size:14px;line-height:1.45}
+.t2 .wk2-in{position:relative;display:block}.t2 .wk2-in input{width:100%;box-sizing:border-box}.t2 .wk2-in i{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);font-size:13px}
+.t2 .wk2-hl{display:flex;flex-direction:column;gap:6px}.t2 .wk2-hlrow{display:flex;justify-content:space-between;align-items:center}.t2 .wk2-dec{font-size:12.5px;display:flex;gap:6px;align-items:center}
+.t2 .wk2-chips{display:flex;flex-wrap:wrap;gap:6px}.t2 .wk2-opt{font:inherit;font-size:12.5px;padding:5px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink)}.t2 .wk2-opt.on{border-color:var(--green);background:var(--green-soft);color:var(--green-ink);font-weight:600}
+.t2 .wk2-foot{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:12px}
+.t2 .wk2-side{padding:14px;display:flex;flex-direction:column;gap:10px;position:sticky;top:12px}
+.t2 .wk2-slide{background:#f8f5f0;border-radius:8px;padding:10px;font-size:9.5px;line-height:1.35;color:#1d2a24}
+.t2 .wk2-slide .wks-tt{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.t2 .wk2-slide .wks-tt b{font-size:14px}.t2 .wk2-slide .wks-logo{font-weight:800;font-size:11px;color:#16a34a}.t2 .wk2-slide .wks-logo i{font-style:normal;color:#e9a800}
+.t2 .wk2-slide .wks-cols{display:grid;grid-template-columns:1fr 1fr;gap:6px}.t2 .wk2-slide .wks-col{background:#effbe0;border-radius:5px;padding:7px;display:flex;flex-direction:column;gap:6px}
+.t2 .wk2-slide .wks-i{border-left:2.5px solid var(--c);padding-left:5px}.t2 .wk2-slide .wks-i b{display:block;font-size:9.5px}.t2 .wk2-slide .v{color:#111}.t2 .wk2-slide .wks-nr{color:#9aa8a1;font-style:italic}.t2 .wk2-slide .wks-tp{color:#6d4a7a;font-weight:600}
+.t2 .xlink{all:unset;cursor:pointer;color:var(--green-ink);font-weight:600;font-size:13px;text-decoration:underline;text-underline-offset:2px}.t2 .xlink:focus-visible{outline:2px solid var(--green)}
+.t2 .wk2-body>.xbtn,.t2 .wk2-part>.xbtn{align-self:flex-start}.t2 .wk2-f textarea,.t2 .wk2-f input{font-family:inherit}
+.t2 .wk2-nums{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px 12px}.t2 .wk2-nums .wk2-f.sm,.t2 .wk2-nums .wk2-f.mid{width:auto}.t2 .wk2-nums .wk2-f label{font-size:12.5px;font-weight:500;color:var(--muted)}
+.t2 .wk2-nums .wk2-f.mid{grid-column:span 2}
+.t2 .wk2-send{display:flex;gap:8px;flex-wrap:wrap}
+.t2 .wk2-hist h3{margin:0}.t2 .wk2-hrow{display:grid;grid-template-columns:90px 150px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);font-size:14px}.t2 .wk2-hslide{padding:4px 0 12px;max-width:640px}
+.t2 .wk2-tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}.t2 .wk2-tile{all:unset;box-sizing:border-box;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.t2 .wk2-tile.on{border-color:var(--green);box-shadow:0 0 0 2px var(--green-soft)}.t2 .wk2-tile b{font-size:22px}.t2 .wk2-tile span{font-size:12.5px;color:var(--muted)}.t2 .wk2-tile.ok b{color:var(--good)}.t2 .wk2-tile.warn b{color:var(--warn)}.t2 .wk2-tile.bad b{color:var(--bad)}
+.t2 .wk2-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}.t2 .wk2-two h3{margin:0}
+.t2 .wk2-att{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.t2 .wk2-att:first-of-type{border-top:0}
+.t2 .wk2-ic{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:13px}.t2 .wk2-ic.bad{background:var(--bad-soft);color:var(--bad)}.t2 .wk2-ic.warn{background:var(--warn-soft);color:var(--warn)}
+.t2 .wk2-cs{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}.t2 .wk2-c{font:inherit;font-size:12px;padding:2px 8px;border-radius:6px;background:var(--bg);border:0;color:var(--ink);cursor:pointer}
+.t2 .wk2-iss{display:grid;grid-template-columns:1fr 150px 80px;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.t2 .wk2-iss:first-of-type{border-top:0}.t2 .wk2-iss b{font-size:14px}
+.t2 .wk2-tb{height:8px;border-radius:9px;background:var(--bg);overflow:hidden}.t2 .wk2-tb i{display:block;height:100%;background:#d97a4a;border-radius:9px}.t2 .wk2-streak{font-size:12px;color:var(--bad);font-weight:600}
+.t2 .wk2-cc{display:inline-block;font-size:12px;font-weight:600;padding:3px 8px;border-radius:7px;white-space:nowrap}.t2 .wk2-cc.ok{background:var(--good-soft);color:var(--good)}.t2 .wk2-cc.part{background:var(--warn-soft);color:var(--warn)}.t2 .wk2-cc.flag{background:var(--bad-soft);color:var(--bad)}.t2 .wk2-cc.no{background:var(--bg);color:var(--muted)}
+.t2 .wk2-leg{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}.t2 .wk2-tab td,.t2 .wk2-tab th{white-space:nowrap}
+@media (max-width:1240px){.t2 .wk2-grid{grid-template-columns:1fr}.t2 .wk2-side{position:static}.t2 .wk2-side #wkSlide{max-width:620px}}
+@media (max-width:760px){.t2 .wk2-navs{display:flex;overflow-x:auto}.t2 .wk2-nav{min-width:150px}.t2 .wk2-band{grid-template-columns:auto 1fr}.t2 .wk2-tiles{grid-template-columns:repeat(2,1fr)}.t2 .wk2-two{grid-template-columns:1fr}.t2 .wk2-hrow{grid-template-columns:1fr auto}}
 .ldhome.focushome{border-left:4px solid var(--green)}
 .newtag{margin-left:auto;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:var(--yellow);color:#3a2c00}
 .ldhome{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);margin:0 0 14px}
