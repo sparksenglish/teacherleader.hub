@@ -6349,7 +6349,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.58 · 29 Nov 2026';
+const TL_BUILD = 'v14.59 · 3 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -6900,12 +6900,14 @@ function vTiers(){
   const perTable = per.length ? `<div class="tscroll"><table class="tt tper"><thead><tr><th></th>${per.map(p => `<th class="num" title="${esc(tierDay(p.dt))}">${esc(p.lbl)}</th>`).join('')}${per.length > 1 ? '<th class="num">Change</th>' : ''}</tr></thead>
     <tbody>${perRows.map(r => { const v = per.map(p => perCell(r, p)), dl = v[v.length - 1] - v[0];
       return `<tr class="${r.top ? 'ptop' : ''}"><td>${r.sw ? sw(r.sw) : ''}${esc(r.lbl)}</td>${v.map(x => `<td class="num">${x}</td>`).join('')}${per.length > 1 ? `<td class="num mut">${dl ? (dl > 0 ? '+' : '−') + Math.abs(dl) : '0'}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>` : '<p class="mut small">Shows after the first daily copy.</p>';
-  const perSwitch = `<div class="ttabs sm">${[['week', 'Week on week'], ['month', 'Month on month']].map(([v, l]) => `<button class="ttab" data-act="tr_per" data-v="${v}" aria-pressed="${TIERS.per === v}">${l}</button>`).join('')}</div>`;
+  const perSwitch = `<div class="wowbar"><div class="ttabs sm">${[['week', 'Week on week'], ['month', 'Month on month']].map(([v, l]) => `<button class="ttab" data-act="tr_per" data-v="${v}" aria-pressed="${TIERS.per === v}">${l}</button>`).join('')}</div>
+    <div class="wseg" role="group" aria-label="Show">${[['abs', 'Number of teachers'], ['avg', 'Average score']].map(([v, l]) => `<button data-act="tr_wmode" data-v="${v}" aria-pressed="${(TIERS.wmode || 'abs') === v}">${l}</button>`).join('')}</div></div>`;
   // ---- week on week (or month on month): tiers from the last daily copy in each period, P1 production, FOs done ----
   const isMonth = TIERS.per === 'month', perKey = dt => { if (isMonth) return dt.slice(0, 7); const x = parseD(dt); if (!x) return ''; x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); };
   const isoWk = k => { const x = parseD(k); if (!x) return ''; const th = new Date(x); th.setDate(th.getDate() + 3 - ((th.getDay() + 6) % 7)); const y0 = new Date(th.getFullYear(), 0, 4); return 1 + Math.round(((th - y0) / 864e5 - 3 + ((y0.getDay() + 6) % 7)) / 7); };
   const perLbl = k => isMonth ? (parseD(k + '-01') || new Date()).toLocaleDateString('en-GB', { month:'short', year:'2-digit' }) : 'Week ' + isoWk(k);
   // Everything in this section comes from the master "Formal Observation" tab (one row per observation): the same numbers on top and in the table.
+  const wAvg = TIERS.wmode === 'avg';
   const cN = c => !TIERS.center || fNorm(c) === fNorm(TIERS.center);
   const fos = (d.fos || []).filter(f => cN(f.c) && (TIERS.who === 'all' || !/lead/i.test(f.p || '')));
   const pkeys = (() => { const out = [], t0 = parseD(d.today) || new Date(); for (let i = isMonth ? 5 : 7; i >= 0; i--){ const x = new Date(t0); if (isMonth){ x.setDate(1); x.setMonth(x.getMonth() - i); } else x.setDate(x.getDate() - 7 * i); out.push(perKey(ymd(x))); } return [...new Set(out)]; })();
@@ -6915,13 +6917,19 @@ function vTiers(){
   const latest = k => newest.filter(f => perKey(f.d) === k);
   const catN = (k, t) => latest(k).filter(f => f.cat === t).length;
   const wrows = [
-    ...TIER_ORDER.map(t => ({ lbl: `${t} ${TIER_NAMES[t]}`, v: k => catN(k, t), top: true, sw: BANDS.find(b => b.t === t).k, goal: t === 'P1' })),
-    { lbl: 'FOs done', v: k => inK(k).length, gap: true, bold: true },
-    { lbl: 'by Teacher Leaders / STs / L&D', v: k => inK(k).filter(f => !f.ai).length, sub: true },
-    { lbl: 'by AI (Vosaic / TwelveLabs)', v: k => inK(k).filter(f => f.ai).length, sub: true } ];
-  const cellV = (r, k) => { const v = r.v(k); if (r.goal && !isMonth){ const g = d.p1Target || 15; return `<b class="${v >= g ? 'wgood' : v ? '' : 'mut'}">${v}</b><span class="mut"> / ${g}</span>`; } return v ? (r.bold ? `<b>${v}</b>` : v) : '<span class="mut">0</span>'; };
+    ...TIER_ORDER.map(t => ({ lbl: `${t} ${TIER_NAMES[t]}`, v: k => catN(k, t), avg: k => avgOf(latest(k).filter(f => f.cat === t)), top: true, sw: BANDS.find(b => b.t === t).k, goal: t === 'P1' })),
+    { lbl: wAvg ? 'All FOs' : 'FOs done', v: k => inK(k).length, avg: k => avgOf(inK(k)), gap: true, bold: true },
+    { lbl: 'by Teacher Leaders / STs / L&D', v: k => inK(k).filter(f => !f.ai).length, avg: k => avgOf(inK(k).filter(f => !f.ai)), sub: true },
+    { lbl: 'by AI (Vosaic / TwelveLabs)', v: k => inK(k).filter(f => f.ai).length, avg: k => avgOf(inK(k).filter(f => f.ai)), sub: true } ];
+  // "Average score" mode: the average Overall Score of the same teachers, with the change from the week before
+  const prevK = k => pkeys[pkeys.indexOf(k) - 1];
+  const avgOf = l => { const v = l.map(f => f.s).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const avgV = (r, k) => { const a = r.avg ? r.avg(k) : null; if (a == null) return '<span class="mut">—</span>';
+    const pk = prevK(k), pa = pk && r.avg(pk); const dv = pa != null ? Math.round((a - pa) * 100) / 100 : null;
+    return `<b>${a.toFixed(2)}</b>${dv ? `<div class="wchg tiny ${dv > 0 ? 'wgood' : 'wbad'}">${dv > 0 ? '▲ +' : '▼ '}${dv.toFixed(2)}</div>` : ''}`; };
+  const cellV = (r, k) => { if (wAvg) return avgV(r, k); const v = r.v(k); if (r.goal && !isMonth){ const g = d.p1Target || 15; return `<b class="${v >= g ? 'wgood' : v ? '' : 'mut'}">${v}</b><span class="mut"> / ${g}</span>`; } return v ? (r.bold ? `<b>${v}</b>` : v) : '<span class="mut">0</span>'; };
   const wTable = `<div class="tscroll"><table class="tt twow"><thead><tr><th></th>${pkeys.map(k => `<th class="num"${isMonth ? '' : ` title="${esc(actWeekRange(k))}"`}>${esc(perLbl(k))}${isMonth ? '' : `<div class="mut tiny" style="font-weight:400">${esc(actWeekRange(k))}</div>`}</th>`).join('')}</tr></thead>
-    <tbody>${wrows.map(r => `<tr class="${r.top ? 'ptop' : ''}${r.gap ? ' wgap' : ''}${r.sub ? ' wmut' : ''}"><td>${r.sw ? sw(r.sw) : ''}${r.sub ? '<span style="padding-left:14px"></span>' : ''}${esc(r.lbl)}${r.goal && !isMonth ? ` <span class="mut small">(goal ${d.p1Target || 15})</span>` : ''}</td>${pkeys.map(k => `<td class="num">${cellV(r, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    <tbody>${wrows.map(r => `<tr class="${r.top ? 'ptop' : ''}${r.gap ? ' wgap' : ''}${r.sub ? ' wmut' : ''}"><td>${r.sw ? sw(r.sw) : ''}${r.sub ? '<span style="padding-left:14px"></span>' : ''}${esc(r.lbl)}${r.goal && !isMonth && !wAvg ? ` <span class="mut small">(goal ${d.p1Target || 15})</span>` : ''}</td>${pkeys.map(k => `<td class="num">${cellV(r, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const goal = d.p1Target || 15, wkOf = dt => { const x = parseD(dt); if (!x) return ''; x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); }, curWk = wkOf(d.today);
   const mNew = latest(curWk).filter(f => f.cat === 'P1').length, wkAll = inK(curWk), wkFo = wkAll.length, wkAi = wkAll.filter(f => f.ai).length;
   const retOf = t => { const v = parseFloat(String(t.ret == null ? '' : t.ret).replace('%', '')); return isNaN(v) ? null : v <= 1 ? v * 100 : v; };
@@ -6965,6 +6973,7 @@ Object.assign(PERF_ACTS, {
   tr_band: a => { const v = a.dataset.v; TIERS.band = TIERS.band === v ? '' : v; if (v) TIERS.tier = BAND_OF[v].t; rerender(false); },
   tr_center: a => { TIERS.center = TIERS.center === a.dataset.c ? '' : a.dataset.c; rerender(false); },
   tr_per: a => { TIERS.per = a.dataset.v; rerender(false); },
+  tr_wmode: a => { TIERS.wmode = a.dataset.v; rerender(false); },
   tr_invite: () => { const d = TIERS.d, who = t => TIERS.who === 'all' || !/lead/i.test(t.pathway || ''), inC = c => !TIERS.center || String(c).toUpperCase() === TIERS.center;
     const people = d.rows.filter(t => who(t) && inC(t.center) && t.band === TIERS.band);
     LD.tform = tierInviteForm(TIERS.band, people); go('ldho'); window.scrollTo(0, 0); }
@@ -7765,6 +7774,10 @@ load();
 .t2 .p1g-n{font-size:15px;margin-top:2px}.t2 .p1g-n b{font-size:26px;font-weight:700;color:#2e7d4f;margin-right:4px}.t2 .p1g-side{display:flex;flex-direction:column;align-items:flex-end}.t2 .p1g-side b{font-size:20px;font-weight:600}
 .t2 .p1g-bar{height:8px;border-radius:9px;background:var(--bg);margin-top:10px;overflow:hidden}.t2 .p1g-bar span{display:block;height:100%;background:#2e7d4f;border-radius:9px}
 .t2 .twow td:first-child{white-space:nowrap}.t2 .twow tr.wgap td{border-top:2px solid var(--line)}.t2 .twow tr.wmut td{color:var(--muted)}.t2 .wgood{color:#2e7d4f}.t2 .wbad{color:var(--bad)}
+.t2 .wowbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.t2 .wseg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--bg)}.t2 .wseg button{all:unset;cursor:pointer;font-size:12.5px;font-weight:500;padding:5px 12px;border-radius:999px;color:var(--muted)}
+.t2 .wseg button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08);font-weight:600}.t2 .wseg button:focus-visible{outline:2px solid var(--green)}
+.t2 .wchg{font-variant-numeric:tabular-nums;white-space:nowrap}
 .ldhome.focushome{border-left:4px solid var(--green)}
 .newtag{margin-left:auto;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:var(--yellow);color:#3a2c00}
 .ldhome{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);margin:0 0 14px}
