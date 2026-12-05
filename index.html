@@ -3882,8 +3882,9 @@ function vObserve(){
 }
 
 const LEVELS=[['Little Sparks',5],['Sparks Kid',10],['Sparks Teen',14],['Sparks Teen+',10]];
-const SLSA_LEVELS=['SLSA Foundational','Discovery Part 1','Discovery Part 2','Mastery'];
-function levelOptions(cur){ if (OBS && (OBS.rk === 'SLSA' || OBS.rk === 'SLSA_TRIAL')) return '<option value="">Choose the level</option>'+SLSA_LEVELS.map(v=>`<option ${v===cur?'selected':''}>${v}</option>`).join(''); return '<option value="">Choose the level</option>'+LEVELS.map(([n,k])=>`<optgroup label="${n}">${Array.from({length:k},(_,i)=>`${n} ${i+1}`).map(v=>`<option ${v===cur?'selected':''}>${v}</option>`).join('')}</optgroup>`).join('')+`<optgroup label="Sparks Pro"><option ${cur==='Sparks Pro'?'selected':''}>Sparks Pro</option></optgroup>`}
+// SLSA classes by age group (Dec 2026). Teens is coming soon but can already be picked.
+const SLSA_LEVELS=[['Kids',['Kids Foundational','Kids Discovery 1','Kids Discovery 2']],['Pre-Teens',['Pre-Teens Foundational','Pre-Teens Discovery 1','Pre-Teens Discovery 2']],['Teens (coming soon)',['Teens Foundational']]];
+function levelOptions(cur){ if (OBS && (OBS.rk === 'SLSA' || OBS.rk === 'SLSA_TRIAL')) return '<option value="">Choose the level</option>'+SLSA_LEVELS.map(([g,l])=>`<optgroup label="${g}">${l.map(v=>`<option ${v===cur?'selected':''}>${v}</option>`).join('')}</optgroup>`).join('')+(cur&&!SLSA_LEVELS.some(([,l])=>l.includes(cur))?`<option selected>${esc(cur)}</option>`:''); return '<option value="">Choose the level</option>'+LEVELS.map(([n,k])=>`<optgroup label="${n}">${Array.from({length:k},(_,i)=>`${n} ${i+1}`).map(v=>`<option ${v===cur?'selected':''}>${v}</option>`).join('')}</optgroup>`).join('')+`<optgroup label="Sparks Pro"><option ${cur==='Sparks Pro'?'selected':''}>Sparks Pro</option></optgroup>`}
 function setupMissing(){ const r = R(), isT = r.subject === 'teacher', m = [];
   if (isT && !OBS.subject) m.push('pick the teacher from the list');
   if (!isT && OBS.cand.name.trim().length < 2) m.push("write the candidate's name");
@@ -6611,7 +6612,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.61 · 3 Dec 2026';
+const TL_BUILD = 'v14.62 · 5 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
