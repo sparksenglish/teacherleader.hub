@@ -6037,7 +6037,7 @@ function vFollowups(){
       ${open ? fuFormHtml(x) : LD.fuClose === fuKey(x) ? `<div class="xstack fuform"><div class="xfield"><label for="fu-why">Why is this follow-up not needed?</label>
         <input class="xinput" id="fu-why" data-fuwhy value="${esc(LD.fuWhy || '')}" placeholder="e.g. the training was cancelled, or the teachers have left"></div>
         <div class="xrow"><button class="xbtn primary" data-act="fu_closeok" data-k="${esc(fuKey(x))}" ${LD.busy ? 'disabled' : ''}>Close it</button><button class="xbtn ghost" data-act="fu_closeno">Keep it</button></div></div>`
-        : `<div class="xrow"><button class="xbtn sm primary" data-act="fu_open" data-k="${esc(fuKey(x))}">${me.ld ? 'Write it myself' : 'Write the follow-up'}</button>${me.ld ? `<button class="xbtn sm ghost" data-act="fu_closeask" data-k="${esc(fuKey(x))}">Not needed — close it</button>` : ''}</div>`}</article>`; };
+        : `<div class="xrow"><button class="xbtn sm primary" data-act="fu_open" data-k="${esc(fuKey(x))}">${me.ld ? 'Write it myself' : 'Write the follow-up'}</button>${me.ld ? `<button class="xbtn sm ghost" data-act="fu_closeask" data-k="${esc(fuKey(x))}" title="No follow-up needed. You can put it back from Closed.">Close it</button>` : ''}</div>`}</article>`; };
   const doneCard = f => `<article class="xcard xstack"><div class="xrow xbetween"><div><span class="muted small">${f.kind === 'ho' ? 'HO training' : 'Center training'} · ${esc(f.center)} · trained ${esc(fmtD(f.date))} · followed up ${esc(fmtD(f.at))} by ${esc(f.by)}</span><h3 style="margin:2px 0">${esc(f.training)}</h3></div>
       <span class="nhpill ${f.further === 'Yes' ? 'warn' : 'good'}">${f.further === 'Yes' ? 'More support needed' : 'No more support needed'}</span></div>
       <div class="futeach">${f.teachers.map(t => `<div><b>${esc(t.name)}</b> <span class="nhpill ${lvlIdx(t.applied) >= 3 ? 'good' : lvlIdx(t.applied) >= 1 ? 'warn' : 'bad'}">${esc(lvlName(t.applied))}</span><div class="small muted">${esc(t.note)}</div></div>`).join('')}</div>
@@ -6069,7 +6069,7 @@ function fuGroupHtml(g, card){
     ${open ? fuFormHtml(Object.assign({}, x0, { centers: cs })) : closing ? `<div class="xstack fuform"><div class="xfield"><label for="fu-why">Why are these ${g.items.length} follow-ups not needed?</label>
         <input class="xinput" id="fu-why" data-fuwhy value="${esc(LD.fuWhy || '')}" placeholder="e.g. the training was cancelled"></div>
         <div class="xrow"><button class="xbtn primary" data-act="fu_closeallok" data-g="${esc(g.key)}" ${LD.busy ? 'disabled' : ''}>Close all ${g.items.length}</button><button class="xbtn ghost" data-act="fu_closeno">Keep them</button></div></div>`
-      : `<div class="xrow" style="gap:8px;flex-wrap:wrap"><button class="xbtn sm primary" data-act="fu_opengroup" data-g="${esc(g.key)}">Write one follow-up for all ${g.items.length} centers</button>${me.ld ? `<button class="xbtn sm ghost" data-act="fu_closeall" data-g="${esc(g.key)}">Not needed — close all</button>` : ''}</div>`}
+      : `<div class="xrow" style="gap:8px;flex-wrap:wrap"><button class="xbtn sm primary" data-act="fu_opengroup" data-g="${esc(g.key)}">Write one follow-up for all ${g.items.length} centers</button>${me.ld ? `<button class="xbtn sm ghost" data-act="fu_closeall" data-g="${esc(g.key)}" title="Close it for every center — no follow-up needed. You can put it back from Closed.">Close all</button>` : ''}</div>`}
     <details class="fucent"${F && !open && g.items.some(x => F.key === fuKey(x)) ? ' open' : ''}><summary class="small">Or one center at a time (${g.items.length})</summary><div class="xstack" style="margin-top:8px">${g.items.map(card).join('')}</div></details></article>`; }
 function fuDoneGroupHtml(g, doneCard){
   const fs = g.items, f0 = fs[0], teach = fs.flatMap(f => f.teachers), ap = teach.filter(t => lvlIdx(t.applied) >= 3).length, avg = k => (fs.reduce((a, f) => a + (+f[k] || 0), 0) / fs.length).toFixed(1), more = fs.filter(f => f.further === 'Yes').length;
@@ -6170,11 +6170,11 @@ Object.assign(LD_ACTS, {
     LD.fuClose = null; LD.fu = { key:'G|' + g.key, kind:x0.kind, ref:x0.ref, training:x0.training, date:x0.date, centers:g.items.map(x => x.center), center:g.items[0].center,
       teachers:g.items.flatMap(x => x.teachers.map(n => ({ name:n, center:x.center, applied:'', note:'' }))), helpful:'', applicable:'', feedback:'', changed:'', measureNow:'', further:'', support:'', allNote:'' }; rerender(false); },
   fu_all: a => { LD.fu.teachers.forEach(t => { t.applied = a.dataset.v; }); rerender(false); },
-  fu_closeall: a => { LD.fuClose = 'G|' + a.dataset.g; LD.fuWhy = ''; LD.fu = null; rerender(false); },
+  fu_closeall: a => { LD.fuWhy = ''; LD.fu = null; LD_ACTS.fu_closeallok(a); },   // one click — no reason asked; "Put it back" undoes it
   fu_closeallok: a => { const g = fuGroups(LD.d.followups || []).find(x => x.key === a.dataset.g); if (!g) return;
     ldCall('followUpAdmin', JSON.stringify({ act:'close', reason:LD.fuWhy || '', items:g.items.map(x => ({ kind:x.kind, ref:x.ref, center:x.center, training:x.training, date:x.date })) }))
-      .then(() => { LD.fuClose = null; LD.fuWhy = ''; rerender(false); toast(g.items.length + ' closed — off the waiting list'); }).catch(() => {}); },
-  fu_closeask: a => { LD.fuClose = a.dataset.k; LD.fuWhy = ''; LD.fu = null; rerender(false); },
+      .then(() => { LD.fuClose = null; LD.fuWhy = ''; rerender(false); toast(g.items.length + ' closed — find them under Closed to put back'); }).catch(() => {}); },
+  fu_closeask: a => { LD.fuWhy = ''; LD.fu = null; LD_ACTS.fu_closeok(a); },
   fu_closeno: () => { LD.fuClose = null; LD.fuWhy = ''; rerender(false); },
   fu_closeok: a => { const x = (LD.d.followups || []).find(y => fuKey(y) === a.dataset.k); if (!x) return;
     ldCall('followUpAdmin', JSON.stringify({ act:'close', kind:x.kind, ref:x.ref, center:x.center, training:x.training, date:x.date, reason:LD.fuWhy || '' }))
@@ -6612,7 +6612,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.62 · 5 Dec 2026';
+const TL_BUILD = 'v14.63 · 10 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -6783,7 +6783,7 @@ function perfJourney(r, opt){
   opt = opt || {}; const N = opt.n || 6;
   const fos = r.fos.slice().reverse();   // oldest → newest
   const chips = fos.slice(-N).map(l => { const v = Number(l.overall) || 0, c = perfCat(v);
-    return `<a class="jp ${catClass(c)}" ${/^https?:/.test(l.sheet || '') ? `href="${esc(l.sheet)}" target="_blank" rel="noopener"` : ''} title="${esc(fmtD(l.date))} · ${v.toFixed(2)} ${esc(c)}${l.observer ? ' · observed by ' + esc(l.observer) : ''}">${v.toFixed(2)}<span>${esc(fmtD(l.date).replace(/ \d{4}$/, ''))}${isAiObs(l.observer) ? ' · AI' : ''}</span></a>`; });
+    return `<button type="button" class="jp ${catClass(c)}" data-act="pf_fo" data-nrp="${esc(r.t.nrp)}" data-k="${esc(foKey(l))}" title="${esc(fmtD(l.date))} · ${v.toFixed(2)} ${esc(c)}${l.observer ? ' · observed by ' + esc(l.observer) : ''} — press to see the rubric">${v.toFixed(2)}<span>${esc(fmtD(l.date).replace(/ \d{4}$/, ''))}${isAiObs(l.observer) ? ' · AI' : ''}</span></button>`; });
   const joined = r.tal && parseD(r.tal.join), start = joined || parseD(r.t.start);
   if (opt.n) return `<div class="journey j3">${fos.length > N ? `<span class="muted small">+${fos.length - N} earlier</span>` : ''}${chips.join('<i class="jline"></i>') || '<span class="muted small">No FO yet</span>'}</div>`;
   return `<div class="journey">${start ? `<span class="jstep muted" title="${joined ? 'Join date (Talent Density)' : 'Contract start'}">${joined ? 'Joined' : 'Contract from'} ${esc(fmtD(ymd(start)).replace(/^\d+ /, ''))}</span>` : ''}${fos.length > N ? `<span class="muted small">+${fos.length - N} earlier</span>` : ''}${chips.join('<i class="jline"></i>') || '<span class="muted small">No FO yet</span>'}</div>`;
@@ -6817,7 +6817,7 @@ function perfPersonRow(r){
   return `<div class="tprow" data-nrp="${esc(r.t.nrp)}">
     <div class="pwho">${esc(r.t.name)} <span class="stype">${STAFF_SHORT[r.type]}${(r.type === 'ta' || r.type === 'ni') && r.pt ? ' · PT' : ''}</span><div class="muted small">${esc(r.t.position || '')} · ${esc(r.t.nrp)}</div>
       ${r.tal && (r.tal.ret || r.tal.conv || r.tal.tier) ? `<div class="muted small">${[r.tal.ret ? 'Retention ' + esc(r.tal.ret) : '', r.tal.conv ? 'Conversion ' + esc(r.tal.conv) : '', r.tal.tier ? 'Tier ' + esc(r.tal.tier) : ''].filter(Boolean).join(' · ')}</div>` : ''}</div>
-    <div class="pnow">${r.last && r.score != null ? `<span class="xpill ${catClass(r.cat)}">${r.score.toFixed(2)} · ${esc(r.cat)}</span>${r.delta != null && Math.abs(r.delta) >= 0.25 ? ` <span class="small" style="${r.delta < 0 ? 'color:var(--red-ink);font-weight:700' : ''}">${r.delta > 0 ? '▲ +' : '▼ '}${r.delta.toFixed(2)}</span>` : ''}` : '<span class="xpill">Not observed</span>'}
+    <div class="pnow">${r.last && r.score != null ? `<button type="button" class="xpill fod-now ${catClass(r.cat)}" data-act="pf_fo" data-nrp="${esc(r.t.nrp)}" data-k="${esc(foKey(r.last))}" title="See the rubric of this FO">${r.score.toFixed(2)} · ${esc(r.cat)}</button>${r.delta != null && Math.abs(r.delta) >= 0.25 ? ` <span class="small" style="${r.delta < 0 ? 'color:var(--red-ink);font-weight:700' : ''}">${r.delta > 0 ? '▲ +' : '▼ '}${r.delta.toFixed(2)}</span>` : ''}` : '<span class="xpill">Not observed</span>'}
       <div class="muted small">${r.left < 0 ? `<b style="color:var(--red-ink)">FO overdue ${-r.left}d</b>` : 'Next FO ' + esc(fmtD(ymd(r.due)))}</div></div>
     <div class="pjour">${perfJourney(r)}</div>
     <div class="pmore">${r.rp.map((x, i) => `<span class="rpdot ${x ? catClass(x.category) : 'none'}" title="${esc(RUBRICS[RP_KEYS[i]].short)}: ${x ? esc(x.category) : 'not done'}">${{ RP_T2T1: 'T1', RP_T2T2: 'T2', RP_PTM: 'PTM', RP_GRAD: 'Gr' }[RP_KEYS[i]]}</span>`).join('')}
@@ -6828,7 +6828,7 @@ function perfTeamsHtml(everyone, centers, cRows){
   const order = cRows.map(c => c.c).concat(centers.filter(c => !cRows.some(x => x.c === c)));
   const list = (PERF.center ? [PERF.center] : order);
   return `<section class="xstack"><div class="xrow xbetween"><h2>Centers &amp; teams</h2><div class="xrow"><button class="xbtn sm ghost" data-act="pf_openall">Open all</button><button class="xbtn sm ghost" data-act="pf_closeall">Close all</button></div></div>
-    <p class="muted small">Press a center to see its Teacher Leader, Senior Teachers and every member by name: their latest FO, the journey of their FO scores (oldest → newest, press a score to open the sheet), role plays, PIP and contract. Everyone in the center is listed, whatever group is chosen above.</p>
+    <p class="muted small">Press a center to see its Teacher Leader, Senior Teachers and every member by name: their latest FO, the journey of their FO scores (oldest → newest, press a score to see its rubric, item by item), role plays, PIP and contract. Everyone in the center is listed, whatever group is chosen above.</p>
     ${list.map(c => { const team = everyone.filter(r => r.t.center === c && (!q || (r.t.name + ' ' + r.t.nrp).toLowerCase().includes(q)));
       const tls = team.filter(r => r.type === 'tl'), obs = team.filter(r => r.score != null && r.type !== 'tl'), avg = obs.length ? obs.reduce((a, r) => a + r.score, 0) / obs.length : null;
       const over = team.filter(r => r.overdue && r.type !== 'tl').length, pip = team.filter(r => r.onPip).length, dev = team.filter(r => r.cat === 'Developing').length, none = team.filter(r => r.score == null && r.type !== 'tl').length;
@@ -7024,7 +7024,49 @@ function perfGo(c, nrp){
     el.classList.add('flash-hl'); setTimeout(() => el.classList.remove('flash-hl'), 2200);
   }, 30);
 }
+/* ===== FO detail drawer: the rubric behind a score (domains at once, every item loaded from the FO sheet) ===== */
+const FOD = { nrp:'', k:'', cache:{}, busy:'' };
+const FOD_DOMAINS = ['Teaching Preparation', 'Classroom Management', 'Persona'];
+function foKey(l){ return String(l.date).slice(0, 10) + '|' + (Number(l.overall) || 0).toFixed(2); }
+function fodRow(){ return perfRows().find(r => r.t.nrp === FOD.nrp); }
+function fodTone(v){ const n = parseFloat(String(v).replace(',', '.'));
+  if (!isNaN(n)) return n >= 3.4 ? 'good' : n >= 3 ? 'warn' : n > 0 ? 'bad' : '';
+  return /^yes/i.test(v) ? 'good' : /^partial/i.test(v) ? 'warn' : /^no/i.test(v) ? 'bad' : ''; }
+function fodOpen(nrp, k){ FOD.nrp = nrp; FOD.k = k; let w = document.getElementById('fodWrap');
+  if (!w){ w = document.createElement('div'); w.id = 'fodWrap'; w.className = 'fod-wrap t2'; document.body.appendChild(w);
+    w.addEventListener('click', e => { if (e.target === w || e.target.closest('[data-fodx]')) return fodClose();
+      const b = e.target.closest('[data-fodk]'); if (b){ FOD.k = b.dataset.fodk; fodRender(); } }); }
+  w.hidden = false; document.body.classList.add('fod-on'); fodRender(); }
+function fodClose(){ const w = document.getElementById('fodWrap'); if (w){ w.hidden = true; w.innerHTML = ''; } document.body.classList.remove('fod-on'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('fod-on')) fodClose(); });
+function fodRender(){
+  const w = document.getElementById('fodWrap'), r = fodRow(); if (!w || !r) return;
+  const list = r.fos, l = list.find(x => foKey(x) === FOD.k) || list[0]; if (!l) return;
+  const v = Number(l.overall) || 0, cat = l.category && !/insufficient/i.test(l.category) ? l.category : perfCat(v), url = /^https?:/.test(l.sheet || '') ? l.sheet : '';
+  const ck = r.t.nrp + '|' + url, D = url ? FOD.cache[ck] : null;
+  if (url && !D && FOD.busy !== ck){ FOD.busy = ck;
+    api('getFoDetail', r.t.nrp, url).then(t => { FOD.cache[ck] = JSON.parse(t); }).catch(e => { FOD.cache[ck] = { items:[], note:String(e.message || e) }; })
+      .then(() => { FOD.busy = ''; if (FOD.nrp === r.t.nrp) fodRender(); }); }
+  let asp = (l.asp || []).map((x, i) => x == null ? null : [FOD_DOMAINS[i], x]).filter(Boolean);
+  if (!asp.length && D && D.aspects) asp = D.aspects.map(a => [a.name, parseFloat(String(a.score).replace(',', '.'))]).filter(a => !isNaN(a[1]));
+  const bar = ([n, x]) => `<div class="fod-dom"><span>${esc(n)}</span><i><b class="${fodTone(x)}" style="width:${Math.max(4, Math.min(100, x / 4 * 100))}%"></b></i><em>${Number(x).toFixed(2)}</em></div>`;
+  const groups = []; (D && D.items || []).forEach(it => { let g = groups[groups.length - 1]; if (!g || g.a !== it.aspect){ g = { a:it.aspect, items:[] }; groups.push(g); } g.items.push(it); });
+  const low = (D && D.items || []).filter(it => fodTone(it.score) === 'bad').length;
+  const items = !url ? '<p class="muted small">This FO has no sheet linked, so only the domain scores are shown.</p>'
+    : !D ? '<p class="muted small fod-load">Loading every item of the rubric…</p>'
+    : !D.items.length ? `<p class="muted small">${esc(D.note || 'No item scores in this sheet.')}</p>`
+    : groups.map(g => `<div class="fod-grp">${g.a ? `<h4>${esc(g.a)}</h4>` : ''}${g.items.map(it => `<div class="fod-it"><div class="fod-ih"><span>${esc(it.item)}</span><span class="xpill ${fodTone(it.score)}">${esc(it.score || '—')}</span></div>${it.ev || it.fb ? `<p>${it.ev ? esc(it.ev) : ''}${it.ev && it.fb ? '<br>' : ''}${it.fb ? `<b>Feedback:</b> ${esc(it.fb)}` : ''}</p>` : ''}</div>`).join('')}</div>`).join('');
+  const notes = D && (D.strengths || D.areas || D.actions) ? `<div class="fod-notes">${[['Strengths', D.strengths], ['To improve', D.areas], ['Next steps', D.actions]].filter(x => String(x[1] || '').trim()).map(([h, t]) => `<div><h4>${h}</h4><p>${esc(t)}</p></div>`).join('')}</div>` : '';
+  w.innerHTML = `<aside class="fod" role="dialog" aria-modal="true" aria-label="FO rubric"><header class="fod-hd"><div><span class="muted small">Formal Observation · ${esc(r.t.center || '')}</span><h3>${esc(r.t.name)}</h3></div><button type="button" class="fod-x" data-fodx aria-label="Close">&times;</button></header>
+    <div class="fod-pick">${list.slice(0, 8).reverse().map(x => { const xv = Number(x.overall) || 0; return `<button type="button" class="jp ${catClass(perfCat(xv))}${foKey(x) === foKey(l) ? ' on' : ''}" data-fodk="${esc(foKey(x))}">${xv.toFixed(2)}<span>${esc(fmtD(x.date).replace(/ \d{4}$/, ''))}</span></button>`; }).join('')}</div>
+    <div class="fod-sum"><span class="xpill ${catClass(cat)}">${v.toFixed(2)} · ${esc(cat)}</span><span class="muted small">${esc(fmtD(l.date))}${l.observer ? ' · ' + esc(l.observer) : ''}${isAiObs(l.observer) ? ' · AI observation' : ''}</span></div>
+    ${asp.length ? `<section><h4 class="fod-h">By domain</h4>${asp.map(bar).join('')}</section>` : ''}
+    <section><h4 class="fod-h">Every item${D && D.items.length ? ` <span class="muted">· ${D.items.length} items${low ? ` · <b style="color:var(--bad)">${low} below 3</b>` : ''}</span>` : ''}</h4>${items}</section>
+    ${notes}
+    ${url ? `<footer class="fod-ft"><a href="${esc(url)}" target="_blank" rel="noopener">Open the full sheet ↗</a></footer>` : ''}</aside>`;
+}
 const PERF_ACTS = {
+  pf_fo: a => fodOpen(a.dataset.nrp, a.dataset.k),
   pf_center: a => { PERF.center = PERF.center === a.dataset.c ? '' : a.dataset.c; rerender(); },
   pf_goteam: a => { PERF.open[a.dataset.c] = true; rerender(); setTimeout(() => { const d = document.querySelector(`details.ctr[data-ctr="${CSS.escape(a.dataset.c)}"]`); if (d) d.scrollIntoView({ block:'start' }); }, 0); },
   pf_pip: a => { const t = S.teachers.find(x => String(x.nrp).toUpperCase() === String(a.dataset.nrp).toUpperCase()) || PERF.teachers.find(x => x.nrp === a.dataset.nrp); if (!t) return; PIPS.cur = pipNew(t); PIPS.view = 'edit'; PIPS.step = 'check'; PIPS.compose = null; go('pip'); },
@@ -7695,6 +7737,38 @@ load();
 .t2 .jp{display:inline-flex;align-items:baseline;gap:5px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:500;text-decoration:none;background:var(--surface-2);color:var(--ink-2);white-space:nowrap;font-variant-numeric:tabular-nums}
 .t2 .jp span{font-size:10.5px;font-weight:400;opacity:.75}
 .t2 .jp.good{background:var(--good-soft);color:var(--good)}.t2 .jp.warn{background:var(--warn-soft);color:var(--warn)}.t2 .jp.bad{background:var(--bad-soft);color:var(--bad)}
+
+/* FO detail drawer (fod-) */
+.fod-wrap{position:fixed;inset:0;z-index:80;padding:16px;max-width:none;background:rgba(28,40,34,.32);display:flex;align-items:center;justify-content:center}
+.fod-wrap[hidden]{display:none}
+body.fod-on{overflow:hidden}
+.fod{margin:auto;width:min(560px,100%);max-height:88vh;overflow-y:auto;border-radius:16px;background:var(--surface,#fff);box-shadow:0 12px 40px rgba(0,0,0,.16);padding:20px 22px 28px;display:flex;flex-direction:column;gap:16px;font-family:Poppins,sans-serif}
+.fod-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.fod-hd h3{margin:2px 0 0;font-size:17px;font-weight:600}
+.fod-x{border:0;background:var(--surface-2);width:30px;height:30px;border-radius:50%;font-size:18px;line-height:1;cursor:pointer;color:var(--ink-2)}
+.fod-pick{display:flex;flex-wrap:wrap;gap:6px}
+.t2 .fod-pick .jp,.t2 .pjour .jp,.t2 .journey .jp{border:1px solid transparent;cursor:pointer;font-family:inherit}
+.t2 .fod-pick .jp.on{border-color:currentColor;font-weight:600}
+.t2 button.fod-now{border:0;cursor:pointer;font-family:inherit}
+.t2 .journey .jp:hover,.t2 button.fod-now:hover{filter:brightness(.96);text-decoration:underline}
+.fod-sum{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fod-h{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.fod-dom{display:grid;grid-template-columns:160px 1fr 40px;align-items:center;gap:10px;font-size:13px;padding:4px 0}
+.fod-dom i{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden;display:block}
+.fod-dom b{display:block;height:100%;border-radius:99px;background:var(--ink-3,#9aa)}
+.fod-dom b.good{background:var(--good)}.fod-dom b.warn{background:var(--warn)}.fod-dom b.bad{background:var(--bad)}
+.fod-dom em{font-style:normal;font-variant-numeric:tabular-nums;text-align:right;font-weight:500}
+.fod-grp{margin-bottom:12px}
+.fod-grp h4{margin:10px 0 4px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-3,#6b7a72)}
+.fod-it{padding:8px 0;border-bottom:1px solid var(--line,#e6ebe8)}
+.fod-ih{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;font-size:13px}
+.fod-ih .xpill{flex:none;font-variant-numeric:tabular-nums}
+.fod-it p{margin:4px 0 0;font-size:12px;color:var(--ink-2);line-height:1.45}
+.fod-notes{display:grid;gap:10px}
+.fod-notes h4{margin:0 0 2px;font-size:12px;font-weight:600}
+.fod-notes p{margin:0;font-size:12.5px;color:var(--ink-2);white-space:pre-line}
+.fod-ft{padding-top:4px}.fod-ft a{font-size:13px;color:var(--good);font-weight:500}
+@media (max-width:560px){.fod-dom{grid-template-columns:120px 1fr 36px}}
 .t2 a.jp:hover{box-shadow:inset 0 0 0 1px currentColor}
 .t2 .jline{display:inline-block;width:10px;height:1px;background:var(--line-strong)}
 .t2 .recrow{display:grid;grid-template-columns:minmax(240px,1.2fr) minmax(290px,1.4fr) minmax(140px,1fr) 104px;gap:10px 16px;align-items:center;padding:9px 10px;border-top:1px solid var(--line)}
