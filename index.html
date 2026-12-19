@@ -1931,6 +1931,7 @@ textarea.si-in{min-height:84px;resize:vertical}
       <button class="slink" role="tab" id="tab-wk" aria-selected="false" data-tab="wk" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 10h18M8 2v4M16 2v4M12 14h4"/></svg><span>Wednesday update</span><span class="navn" id="wkNav" hidden></span></button>
       <button class="slink sub" role="tab" id="tab-ldfu" aria-selected="false" data-tab="ldfu" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>Follow-up &amp; impact<span class="nhcount" id="fuNav" hidden></span></button>
       <button class="slink sub" role="tab" id="tab-staff" aria-selected="false" data-tab="staff" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M17 8h5M19.5 5.5v5"/></svg>Team changes<span class="nhcount" id="staffNav" hidden></span></button>
+      <button class="slink sub" role="tab" id="tab-ldann" aria-selected="false" data-tab="ldann" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Announcements</button>
       <button class="slink toolstoggle" id="toolsToggle" type="button" aria-expanded="false" aria-controls="toolsGrp"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>More tools<span class="tcaret" aria-hidden="true">▸</span></button>
       <div class="toolsgrp" id="toolsGrp" hidden><button class="slink" role="tab" id="tab-flows" aria-selected="false" data-tab="flows"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="8" width="6" height="8" rx="1.5"/><rect x="16" y="8" width="6" height="8" rx="1.5"/><path d="M8 12h8"/></svg>Flowchart library</button>
       <button class="slink" role="tab" id="tab-dash" aria-selected="false" data-tab="dash"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Dashboards &amp; trackers</button>
@@ -1964,6 +1965,7 @@ textarea.si-in{min-height:84px;resize:vertical}
     <section id="panel-ldlist" role="tabpanel" aria-labelledby="tab-ldlist" hidden></section>
     <section id="panel-wk" role="tabpanel" aria-labelledby="tab-wk" hidden></section>
     <section id="panel-ldfu" role="tabpanel" aria-labelledby="tab-ldfu" hidden></section>
+    <section id="panel-ldann" role="tabpanel" aria-labelledby="tab-ldann" hidden></section>
     <section id="panel-staff" role="tabpanel" aria-labelledby="tab-staff" hidden></section>
     <section id="panel-flows" role="tabpanel" aria-labelledby="tab-flows" hidden>
       <div class="card" style="margin-bottom:14px">
@@ -3046,8 +3048,8 @@ function openDrawer(){$('side').classList.add('open');$('scrim').hidden=false;$(
 function closeDrawer(){const s=$('side');if(!s)return;s.classList.remove('open');$('scrim').hidden=true;$('menuBtn').setAttribute('aria-expanded','false')}
 
 /* ---------- TABS & CLICKS ---------- */
-const PANELS=['course','fo','focus','perf','tiers','acting','wk','observe','audit','nh','pip','life','mail','ldlinks','ldnews','ldho','ldreq','ldlist','ldfu','staff','flows','tools','dash','words','team'];
-function showTab(name){toolsReveal(name);if(name==='fo')renderFO();if(['focus','observe','audit','nh','pip','perf','tiers','acting','wk','life','mail','ldlinks','ldnews','ldho','ldreq','ldlist','ldfu','staff'].includes(name)&&window.TL2)TL2.render(name);if(name!=='course')stopPlayer();document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));PANELS.forEach(p=>document.getElementById('panel-'+p).hidden=p!==name);save('tlm-tab',name);closeDrawer();renderMap();if(window.TL2&&TL2.focusBadge)TL2.focusBadge()}
+const PANELS=['course','fo','focus','perf','tiers','acting','wk','observe','audit','nh','pip','life','mail','ldlinks','ldnews','ldho','ldreq','ldlist','ldfu','ldann','staff','flows','tools','dash','words','team'];
+function showTab(name){toolsReveal(name);if(name==='fo')renderFO();if(['focus','observe','audit','nh','pip','perf','tiers','acting','wk','life','mail','ldlinks','ldnews','ldho','ldreq','ldlist','ldfu','ldann','staff'].includes(name)&&window.TL2)TL2.render(name);if(name!=='course')stopPlayer();document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));PANELS.forEach(p=>document.getElementById('panel-'+p).hidden=p!==name);save('tlm-tab',name);closeDrawer();renderMap();if(window.TL2&&TL2.focusBadge)TL2.focusBadge()}
 document.addEventListener('click',e=>{
   const dl=e.target.closest('a[data-dl]');if(dl&&window.claude&&typeof window.claude.use==='function'){e.preventDefault();saveDoc(dl);return}
   if(e.target.closest('#menuBtn')){$('side').classList.contains('open')?closeDrawer():openDrawer();return}
@@ -3195,7 +3197,7 @@ function loadErrHtml(err, act, setupHint){
 function linkUrl(id){ const d = DASH.find(x => x.id === id) || (id === 'tracker' ? DASH.find(x => /activity tracker/i.test(x.name)) : null); return d ? d.u : ''; }
 
 let CUR = 'observe';
-const VIEW = { focus:()=>vFocus(), observe:()=>vObserve(), audit:()=>vAudit(), nh:()=>vNH(), life:()=>vLifecycle(), mail:()=>vEmails(), pip:()=>vPip(), perf:()=>vPerf(), tiers:()=>vTiers(), acting:()=>vActing(), ldlinks:()=>ldLinksHtml(), ldnews:()=>vLd('news'), ldho:()=>vLd('ho'), ldreq:()=>vLd('req'), ldlist:()=>vLd('list'), ldfu:()=>vFollowups(), staff:()=>vStaff(), wk:()=>vWeekly() };
+const VIEW = { focus:()=>vFocus(), observe:()=>vObserve(), audit:()=>vAudit(), nh:()=>vNH(), life:()=>vLifecycle(), mail:()=>vEmails(), pip:()=>vPip(), perf:()=>vPerf(), tiers:()=>vTiers(), acting:()=>vActing(), ldlinks:()=>ldLinksHtml(), ldnews:()=>vLd('news'), ldho:()=>vLd('ho'), ldreq:()=>vLd('req'), ldlist:()=>vLd('list'), ldfu:()=>vFollowups(), ldann:()=>vAnnounce(), staff:()=>vStaff(), wk:()=>vWeekly() };
 const HEAD = {
   focus:['Teacher lifecycle','Center focus','What needs you at your center right now: FOs to do, PIP decisions, new hire approvals and contract renewals. Only your own center.'],
   observe:['Formal Observation','Observe, score, give feedback','Take notes in class. Each note is linked to a rubric item and suggests a score. You check every score, add feedback, then generate the filled master rubric sheet and send it to the teacher.'],
@@ -3212,6 +3214,7 @@ const HEAD = {
   ldreq:['L&D support','Training request by center','Start with the problem, say what you tried, then think first: is an offline training really the fix? Takes about 3 minutes.'],
   wk:['Center Leaders x Academic Ops','Wednesday update','What goes on your slide for the Wednesday meeting. Fill it in by Tuesday 6:00 PM; the page closes on Wednesday at 10:00 AM. The teacher mix and the Formal Observation count are worked out from your own LMS data.'],
   ldfu:['L&D support','Follow-up & impact','After every training: did the teachers apply it in class, how helpful was it, what changed — and is more support needed.'],
+  ldann:['L&D support','Announcements','E-mail the whole team or chosen groups straight from the LMS — one e-mail per person, with their name. Only L&D and admins see this page.'],
   ldlist:['L&D support','Training requests','Every offline training request and question, and what L&D did with it.'],
   staff:['L&D support','Team changes','Report a resignation, a move to another center or a new title. L&D approves it and the teacher list is updated.'],
   mail:['E-mail templates','The right e-mail for every case','Pick the case and the teacher. Name, NRP, center, contract dates and the latest FO score are filled in for you.']
@@ -3228,7 +3231,7 @@ function render(name){
   if (S.loaded){ if (CUR === 'observe') afterObserve(); if (CUR === 'life') drawLanes(); }
 }
 function route(){ return CUR === 'audit' ? 'audit' : CUR === 'observe' ? 'observe' : CUR; }
-function go(r){ const map = { acting:'acting', tiers:'tiers', observe:'observe', audit:'audit', nh:'nh', newhire:'nh', emails:'mail', lifecycle:'life', mail:'mail', life:'life', pip:'pip', perf:'perf', ld:'ldnews', ldnews:'ldnews', ldlinks:'ldlinks', channels:'ldlinks', ldho:'ldho', ldreq:'ldreq', ldlist:'ldlist', ldfu:'ldfu', staff:'staff' }; showTab(map[r] || r); window.scrollTo(0,0); }
+function go(r){ const map = { acting:'acting', tiers:'tiers', observe:'observe', audit:'audit', nh:'nh', newhire:'nh', emails:'mail', lifecycle:'life', mail:'mail', life:'life', pip:'pip', perf:'perf', ld:'ldnews', ldnews:'ldnews', ldlinks:'ldlinks', channels:'ldlinks', ldho:'ldho', ldreq:'ldreq', ldlist:'ldlist', ldfu:'ldfu', ldann:'ldann', announce:'ldann', staff:'staff' }; showTab(map[r] || r); window.scrollTo(0,0); }
 function load(){
   return api('getToolsData').then(txt => {
     const b = typeof txt === 'string' ? JSON.parse(txt) : txt;
@@ -4810,7 +4813,7 @@ function ldBadge(){
   if (WK.d && WK.d.rows){ const n = d.me.ld ? WK.d.rows.filter(r => r.status !== 'Submitted').length : (WK.d.my && WK.d.my.status === 'Submitted' ? 0 : 1); set('wkNav', n); }
   const show = (id, on) => { const t = document.getElementById(id); if (t) t.hidden = !on; };
   show('tab-wk', d.me.canRequest || d.me.ld);
-  show('tab-ldreq', d.me.canRequest); show('tab-ldfu', d.me.canRequest || d.me.ld); show('tab-ldlist', d.me.canRequest || d.me.ld || d.requests.length); show('tab-staff', d.me.canRequest || d.me.ld);
+  show('tab-ldreq', d.me.canRequest); show('tab-ldfu', d.me.canRequest || d.me.ld); show('tab-ldlist', d.me.canRequest || d.me.ld || d.requests.length); show('tab-staff', d.me.canRequest || d.me.ld); show('tab-ldann', d.me.ld);
   const lab = document.getElementById('ldListLabel'); if (lab) lab.textContent = d.me.ld ? 'All requests' : 'My requests';
 }
 function ldHome(){
@@ -6207,6 +6210,95 @@ document.addEventListener('toggle', e => { const t = e.target;
 }, true);
 document.addEventListener('change', e => { if (e.target.matches && e.target.matches('[data-wkmcat]')) { WK.mcat = e.target.value; rerender(false); } });
 document.addEventListener('change', e => { const pv = e.target.closest && e.target.closest('[data-wkpv]'); if (pv && pv.value){ const b = document.createElement('button'); b.dataset.c = pv.value; b.dataset.preview = '1'; LD_ACTS.wk_read(b); } });
+/* ===== Announcements (L&D): e-mail everyone or chosen groups, one e-mail per person (an- classes) ===== */
+const ANN = { loaded:false, err:'', d:null, busy:false, sure:false, prog:null, miss:false, pickC:false,
+  f:{ groups:['teachers','st','tl','leaders'], centers:[], subject:'', message:'', button:'', link:'', from:'ld', news:true } };
+function annLoad(){ return api('getAnnounceData').then(t => { ANN.d = JSON.parse(t); ANN.loaded = true; ANN.err = ''; if (CUR === 'ldann') rerender(); })
+  .catch(e => { ANN.err = String(e.message || e); ANN.loaded = true; if (CUR === 'ldann') rerender(); }); }
+function annSel(){ const f = ANN.f, cs = f.centers;
+  return (ANN.d.people || []).filter(p => f.groups.includes(p[0]) && (!cs.length || cs.some(c => String(p[1]).split(/\s*,\s*/).includes(c)))); }
+function annCount(){ const sel = annSel(), ok = sel.filter(p => p[2]), miss = sel.filter(p => !p[2]), ctr = new Set(ok.map(p => p[1]).filter(Boolean));
+  return { n: ok.length, miss, centers: ctr.size }; }
+function annFirst(n){ const w = String(n || '').trim().split(/\s+/).filter(x => !/^(RR\.?|NI|I|DR\.?|MR\.?|MS\.?|MRS\.?)$/i.test(x)); const f = w[0] || ''; return f ? f[0].toUpperCase() + f.slice(1).toLowerCase() : ''; }
+function annBody(msg){ return String(msg || '').replace(/\r/g, '').split(/\n\s*\n/).map(b => { const lines = b.split('\n').filter(l => l.trim()); let out = '', para = [], list = [];
+    const fl = () => { if (para.length) out += `<p>${para.map(esc).join('<br>')}</p>`; if (list.length) out += `<ul>${list.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`; para = []; list = []; };
+    lines.forEach(l => { const m = l.match(/^\s*[-•*]\s+(.*)$/); if (m){ if (para.length){ const k = list; list = []; fl(); list = k; } list.push(m[1]); } else { if (list.length){ const k = para; para = []; fl(); para = k; } para.push(l.trim()); } }); fl(); return out; }).join(''); }
+function annPrevHtml(){ const d = ANN.d, f = ANN.f, ld = f.from === 'ld', name = ld ? d.sender.name : d.me.name;
+  const addr = ld ? (d.sender.connected ? d.sender.email : d.me.email) : d.me.email;
+  const logo = 'logos/sparks-english.png', btn = f.button ? `<span class="an-cta">${esc(f.button)}</span>` : '';
+  return `<div class="an-mh"><span>Preview — how it looks in their inbox</span><div><b>From:</b> ${esc(name)} &lt;${esc(addr)}&gt;</div>
+    ${ld && !d.sender.connected ? `<div><b>Replies go to:</b> ${esc(d.sender.email)}</div>` : ''}<div><b>To:</b> each person on their own (no one sees the list)</div>
+    <div class="an-subj">${esc(f.subject) || '<span class="muted">Subject</span>'}</div></div>
+    <div class="an-mbody"><div class="an-em"><div class="an-emh"><img src="${logo}" alt="Sparks English" height="24">Learning &amp; Development</div>
+    <div class="an-emb"><p>Hi Rina,</p>${annBody(f.message) || '<p class="muted">Your message shows here as you type.</p>'}${btn}
+    <p class="an-sig">Warm regards,<br><b>${ld ? esc(d.sender.name) : esc(d.me.name) + '<br>' + esc(d.sender.name)}</b></p></div>
+    <div class="an-emf">Sent to you as a teacher at SE-BSD. Reply to this email to reach ${ld ? 'the L&amp;D team' : esc(d.me.name)}.</div></div></div>`; }
+function annSendLabel(c){ return c.n ? `Send to ${c.n} ${c.n === 1 ? 'person' : 'people'}` : 'Nobody selected'; }
+function annLive(){ if (!ANN.d) return; const c = annCount(); const pv = document.getElementById('anPrev'); if (pv) pv.innerHTML = annPrevHtml();
+  const sb = document.querySelector('[data-act="ann_send"]'); if (sb && !ANN.sure) sb.textContent = annSendLabel(c); }
+function vAnnounce(){
+  if (!ANN.loaded){ annLoad(); return '<p class="muted">Loading…</p>'; }
+  if (ANN.err) return loadErrHtml(ANN.err, 'ann_reload', true);
+  const d = ANN.d, f = ANN.f, c = annCount(), ctrs = [...new Set((d.people || []).map(p => p[1]).filter(x => x && !/,/.test(x)))].sort();
+  const chip = (k, l, on, act) => `<button type="button" class="an-chip${on ? ' on' : ''}" data-act="${act}" data-v="${esc(k)}" aria-pressed="${on}">${esc(l)}</button>`;
+  const P = ANN.prog;
+  const prog = P ? `<section class="an-card an-prog"><div class="xrow xbetween"><b>${P.err && !P.id ? 'Not sent' : P.done ? (P.failed ? `Sent to ${P.sent} people · ${P.failed} failed` : `Sent to all ${P.sent} people`) : P.paused ? esc(P.paused) : `Sending… ${P.sent} of ${P.total}`}</b>${P.done || P.paused || P.err ? `<button class="xbtn sm ghost" data-act="ann_progx">Close</button>` : ''}</div>
+    <div class="an-bar"><i style="width:${P.total ? Math.round(P.sent / P.total * 100) : 0}%"></i></div>
+    <p class="muted small" style="margin:0">${P.err ? `<span style="color:var(--red-ink)">${esc(P.err)}</span>${P.id ? ' — press Continue in the list below to send the rest.' : ''}` : P.done ? 'Done. It is in the list below.' : P.paused ? 'The rest goes out when you press Continue tomorrow.' : 'Keep this page open until it finishes. About 40 e-mails go out every few seconds.'}</p></section>` : '';
+  const log = d.log || [];
+  return `${prog}<div class="an-grid"><section class="an-card">
+    <div><div class="an-h">Who gets it</div><div class="an-chips">${d.groups.map(g => chip(g.k, g.label, f.groups.includes(g.k), 'ann_g')).join('')}
+      ${chip('', f.centers.length ? `${f.centers.length} center${f.centers.length > 1 ? 's' : ''}` : 'Pick centers…', f.centers.length, 'ann_pickc')}</div>
+      ${ANN.pickC ? `<div class="an-ctrs"><div class="an-chips">${ctrs.map(x => chip(x, x, f.centers.includes(x), 'ann_c')).join('')}</div>${f.centers.length ? `<button type="button" class="linkbtn small" data-act="ann_call">Clear — send to all centers</button>` : ''}</div>` : ''}</div>
+    <div class="an-count" id="anCount"><b>${c.n}</b> ${c.n === 1 ? 'person' : 'people'} will get it · ${c.centers} center${c.centers === 1 ? '' : 's'}${c.miss.length ? `<span class="an-warn">· ${c.miss.length} have no email in the sheet</span><button type="button" class="linkbtn small an-see" data-act="ann_miss">${ANN.miss ? 'Hide' : 'See list'}</button>` : ''}</div>
+    ${ANN.miss && c.miss.length ? `<div class="an-miss small">${c.miss.map(p => `${esc(p[3])} <span class="muted">· ${esc(p[1])}</span>`).join('<br>')}<div class="muted" style="margin-top:6px">Add their email in the Teachers tab and they are included next time.</div></div>` : ''}
+    <div class="an-f"><label>Send as</label><div class="an-from">
+      <button type="button" class="an-opt${f.from === 'ld' ? ' on' : ''}" data-act="ann_from" data-v="ld"><b>${esc(d.sender.name)}</b><span>${d.sender.connected ? esc(d.sender.email) + ' · replies go to the L&amp;D inbox' : 'Sent from your address for now · replies go to ' + esc(d.sender.email)}</span></button>
+      <button type="button" class="an-opt${f.from === 'me' ? ' on' : ''}" data-act="ann_from" data-v="me"><b>${esc(d.me.first || d.me.name)}</b><span>your own email · replies come to you</span></button></div></div>
+    <div class="an-f"><label for="an-s">Subject</label><input class="an-in" id="an-s" data-anf="subject" value="${esc(f.subject)}" placeholder="e.g. 360 Review is open — please complete it by 31 December"></div>
+    <div class="an-f"><label for="an-m">Message <span class="muted small" style="font-weight:400">start a line with “- ” for a list · leave a blank line between paragraphs</span></label><textarea class="an-in" id="an-m" rows="9" data-anf="message" placeholder="Write the announcement. “Hi Rina,” and the sign-off are added for you.">${esc(f.message)}</textarea></div>
+    <div class="an-row2"><div class="an-f"><label for="an-b">Button text <span class="muted small" style="font-weight:400">optional</span></label><input class="an-in" id="an-b" data-anf="button" value="${esc(f.button)}" placeholder="e.g. Open the 360 Review"></div>
+      <div class="an-f"><label for="an-l">Button link</label><input class="an-in" id="an-l" data-anf="link" value="${esc(f.link)}" placeholder="https://forms.gle/…"></div></div>
+    <label class="an-tick"><input type="checkbox" data-anf="news" ${f.news ? 'checked' : ''}> Also post it in News Flash</label>
+    <div class="an-acts">${ANN.sure ? `<span class="small an-q">Send now? This can’t be undone.</span><button class="an-b" data-act="ann_no">Cancel</button><button class="an-b p" data-act="ann_go" ${ANN.busy ? 'disabled' : ''}>Yes, send to ${c.n}</button>`
+      : `<button class="an-b" data-act="ann_test" ${ANN.busy ? 'disabled' : ''}>Send a test to me</button><button class="an-b p" data-act="ann_send" ${ANN.busy || !c.n || P && !P.done && !P.err && !P.paused ? 'disabled' : ''}>${annSendLabel(c)}</button>`}</div>
+    ${d.quota != null ? `<p class="muted small" style="margin:-6px 0 0;text-align:right">Google lets this account send about ${d.quota} more e-mails today.</p>` : ''}
+  </section><section class="an-mail" id="anPrev">${annPrevHtml()}</section></div>
+  <section class="an-card an-log"><div class="an-h" style="margin:0">Sent before</div>${log.length ? `<div class="tscroll"><table class="an-tbl"><thead><tr><th>Date</th><th>Subject</th><th>Sent to</th><th>From</th><th>By</th><th>Status</th></tr></thead><tbody>
+    ${log.map(r => `<tr><td>${esc(fmtD(r.at))}</td><td>${esc(r.subject)}</td><td>${esc(r.groups.split(/\s*,\s*/).map(k => (d.groups.find(g => g.k === k) || {}).label || k).join(', '))}${r.centers ? ' · ' + esc(r.centers) : ''} · ${r.total}</td>
+      <td><span class="an-pill">${/Learning/.test(r.from || '') ? 'L&amp;D' : esc(r.from || '')}</span></td><td>${esc(r.by || '')}</td>
+      <td>${/^Sent/.test(r.status || '') ? `<span class="small">${esc(r.status)}</span>` : `<span class="small" style="color:var(--red-ink)">${esc(r.sent)} of ${esc(r.total)} sent</span> <button class="xbtn sm" data-act="ann_resume" data-id="${esc(r.id)}" ${ANN.busy ? 'disabled' : ''}>Continue</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small" style="margin:0">Nothing sent yet.</p>'}</section>`;
+}
+function annRun(first){ ANN.busy = true; ANN.sure = false; rerender();
+  const step = payload => api('announceSend', JSON.stringify(payload)).then(t => { const r = JSON.parse(t);
+    ANN.prog = { total:r.total, sent:r.sent, failed:r.failed, done:r.done, paused:r.paused, id:r.id }; rerender();
+    if (!r.done && !r.paused && r.left) return step({ id:r.id }); }).catch(e => { ANN.prog = Object.assign(ANN.prog || { total:0, sent:0 }, { err:String(e.message || e) }); });
+  return step(first).then(() => { ANN.busy = false; const P = ANN.prog;
+    if (P && P.done){ toast(`Sent to ${P.sent} people`); ANN.f = Object.assign(ANN.f, { subject:'', message:'', button:'', link:'' }); }
+    return annLoad(); }); }
+document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.anf; if (!k || !ANN.d) return;
+  ANN.f[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; annLive(); });
+document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.anf; if (k === 'news') ANN.f.news = e.target.checked; });
+Object.assign(LD_ACTS, {
+  ann_reload: () => { ANN.loaded = false; ANN.err = ''; rerender(); },
+  ann_g: a => { const g = ANN.f.groups, k = a.dataset.v; ANN.f.groups = g.includes(k) ? g.filter(x => x !== k) : g.concat(k); ANN.sure = false; rerender(); },
+  ann_pickc: () => { ANN.pickC = !ANN.pickC; rerender(); },
+  ann_c: a => { const c = ANN.f.centers, k = a.dataset.v; ANN.f.centers = c.includes(k) ? c.filter(x => x !== k) : c.concat(k); ANN.sure = false; rerender(); },
+  ann_call: () => { ANN.f.centers = []; rerender(); },
+  ann_miss: () => { ANN.miss = !ANN.miss; rerender(); },
+  ann_from: a => { ANN.f.from = a.dataset.v; rerender(); },
+  ann_progx: () => { ANN.prog = null; rerender(); },
+  ann_no: () => { ANN.sure = false; rerender(); },
+  ann_test: () => { if (ANN.busy) return; ANN.busy = true; rerender();
+    api('announceSend', JSON.stringify(Object.assign({}, ANN.f, { test:true }))).then(t => { toast('Test sent to ' + JSON.parse(t).to); }).catch(e => toast(String(e.message || e))).then(() => { ANN.busy = false; rerender(); }); },
+  ann_send: () => { const f = ANN.f; if (!annCount().n) return toast('Pick at least one group with people in it.');
+    if (f.subject.trim().length < 3) return toast('Add a subject first.');
+    if (f.message.trim().length < 10) return toast('Write the message first.');
+    if (f.button.trim() && !/^https?:\/\/\S+$/.test(f.link.trim())) return toast('The button needs a link that starts with https://');
+    ANN.sure = true; rerender(); },
+  ann_go: () => { if (ANN.busy) return; ANN.prog = { total:annCount().n, sent:0 }; annRun(Object.assign({}, ANN.f)); },
+  ann_resume: a => { if (ANN.busy) return; ANN.prog = { total:0, sent:0 }; annRun({ id:a.dataset.id }); }
+});
 document.addEventListener('input', e => { const f = e.target.dataset && e.target.dataset.hof; if (f && WK.hoEdit) WK.hoEdit[f] = e.target.value; });
 document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.wkrep; if (k != null) { WK.mdraft = WK.mdraft || {}; WK.mdraft[k] = e.target.value; } });
 document.addEventListener('change', e => { const ds = e.target.dataset;
@@ -6612,7 +6704,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.63 · 10 Dec 2026';
+const TL_BUILD = 'v14.64 · 19 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -7673,7 +7765,7 @@ document.addEventListener('change', e => { const t = e.target, ds = t.dataset ||
 function CUR_TAB(){ const b = document.querySelector('[data-tab][aria-selected="true"]'); return b ? b.dataset.tab : ''; }
 window.TL2 = { render, load, startWith, loaded: () => S.loaded, nhCard, loadNH, loadPip, focusBadge };
 // the app may have reopened on a tools page before this module existed (last tab remembered): draw that page now
-{ const open = ['observe','audit','nh','pip','perf','tiers','acting','wk','life','mail','ldlinks','ldnews','ldho','ldreq','ldlist','ldfu','staff'].find(n => { const p = document.getElementById('panel-' + n); return p && !p.hidden; }); if (open) { try { render(open); } catch (e) {} } }
+{ const open = ['observe','audit','nh','pip','perf','tiers','acting','wk','life','mail','ldlinks','ldnews','ldho','ldreq','ldlist','ldfu','ldann','staff'].find(n => { const p = document.getElementById('panel-' + n); return p && !p.hidden; }); if (open) { try { render(open); } catch (e) {} } }
 load();
 })();
 
@@ -7738,6 +7830,55 @@ load();
 .t2 .jp span{font-size:10.5px;font-weight:400;opacity:.75}
 .t2 .jp.good{background:var(--good-soft);color:var(--good)}.t2 .jp.warn{background:var(--warn-soft);color:var(--warn)}.t2 .jp.bad{background:var(--bad-soft);color:var(--bad)}
 
+/* Announcements (an-) */
+.t2 .an-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.t2 .an-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px;display:flex;flex-direction:column;gap:16px}
+.t2 .an-h{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px}
+.t2 .an-f label{display:block;font-size:12.5px;font-weight:500;margin-bottom:6px}
+.t2 .an-in{width:100%;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:10px;padding:9px 12px;font:inherit;font-size:13.5px;color:var(--ink);background:var(--card)}
+.t2 textarea.an-in{resize:vertical;line-height:1.5;min-height:160px}
+.t2 .an-chips{display:flex;flex-wrap:wrap;gap:6px}
+.t2 .an-chip{border:1px solid var(--line-strong);border-radius:99px;padding:6px 12px;font:inherit;font-size:12.5px;background:var(--card);color:var(--ink);cursor:pointer}
+.t2 .an-chip.on{background:var(--green);border-color:var(--green);color:var(--on-green)}
+.t2 .an-ctrs{margin-top:10px;padding:10px;border-radius:10px;background:var(--bg);max-height:180px;overflow:auto}
+.t2 .an-ctrs .an-chip{font-size:11.5px;padding:4px 10px}
+.t2 .an-count{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;font-size:12.5px;color:var(--muted);background:var(--bg);border-radius:10px;padding:9px 12px}
+.t2 .an-count b{color:var(--ink);font-size:15px}
+.t2 .an-warn{color:var(--red-ink)}.t2 .an-see{margin-left:auto}
+.t2 .an-miss{background:var(--bg);border-radius:10px;padding:10px 12px;max-height:180px;overflow:auto;line-height:1.6}
+.t2 .an-row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.t2 .an-from{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.t2 .an-opt{text-align:left;border:1px solid var(--line-strong);border-radius:12px;padding:10px 12px;font:inherit;font-size:12px;line-height:1.35;background:var(--card);color:var(--ink);cursor:pointer}
+.t2 .an-opt b{display:block;font-size:13px;font-weight:600;margin-bottom:2px}
+.t2 .an-opt.on{border:2px solid var(--green);background:var(--green-soft);padding:9px 11px}
+.t2 .an-opt span{color:var(--muted)}
+.t2 .an-tick{display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer}
+.t2 .an-tick input{accent-color:var(--green);width:16px;height:16px;margin:0}
+.t2 .an-acts{display:flex;gap:10px;justify-content:flex-end;align-items:center;border-top:1px solid var(--line);padding-top:14px;flex-wrap:wrap}
+.t2 .an-q{color:var(--red-ink);margin-right:auto}
+.t2 .an-b{border-radius:10px;padding:9px 16px;font:inherit;font-size:13px;font-weight:500;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);cursor:pointer}
+.t2 .an-b.p{background:var(--green);border-color:var(--green);color:var(--on-green)}
+.t2 .an-b[disabled]{opacity:.55;cursor:default}
+.t2 .an-mail{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;position:sticky;top:16px}
+.t2 .an-mh{padding:14px 20px;border-bottom:1px solid var(--line);font-size:12.5px;line-height:1.7;color:var(--muted)}
+.t2 .an-mh b{color:var(--ink);font-weight:500}
+.t2 .an-subj{font-size:15px;color:var(--ink);font-weight:600;margin-top:4px}
+.t2 .an-mbody{background:#f4f7f5;padding:22px}
+.t2 .an-em{background:#fff;border-radius:12px;max-width:520px;margin:0 auto;overflow:hidden;border:1px solid #e3ebe6;color:#18261f}
+.t2 .an-emh{padding:14px 24px;border-bottom:1px solid #edf2ef;display:flex;align-items:center;gap:10px;font-size:12px;color:#5b6b63}
+.t2 .an-emb{padding:22px 24px;font-size:13.5px;line-height:1.6}
+.t2 .an-emb p{margin:0 0 12px}.t2 .an-emb ul{margin:0 0 14px;padding-left:18px}.t2 .an-emb li{margin-bottom:4px}
+.t2 .an-emb .an-sig{margin:0}
+.t2 .an-cta{display:inline-block;background:#1e5a40;color:#fff;border-radius:10px;padding:10px 20px;font-weight:500;font-size:13.5px;margin:4px 0 14px}
+.t2 .an-emf{padding:14px 24px;border-top:1px solid #edf2ef;font-size:11.5px;color:#7a8a82}
+.t2 .an-log{margin-top:18px}
+.t2 .an-prog{margin-bottom:18px;gap:10px}
+.t2 .an-bar{height:6px;border-radius:99px;background:var(--bg);overflow:hidden}.t2 .an-bar i{display:block;height:100%;background:var(--green);border-radius:99px;transition:width .3s}
+.t2 .an-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.t2 .an-tbl th{text-align:left;font-weight:500;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line)}
+.t2 .an-tbl td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.t2 .an-pill{display:inline-block;border-radius:99px;padding:2px 9px;font-size:11.5px;font-weight:500;background:var(--green-soft);color:var(--green-ink)}
+@media (max-width:900px){.t2 .an-grid{grid-template-columns:1fr}.t2 .an-mail{position:static}.t2 .an-from,.t2 .an-row2{grid-template-columns:1fr}}
 /* FO detail drawer (fod-) */
 .fod-wrap{position:fixed;inset:0;z-index:80;padding:16px;max-width:none;background:rgba(28,40,34,.32);display:flex;align-items:center;justify-content:center}
 .fod-wrap[hidden]{display:none}
