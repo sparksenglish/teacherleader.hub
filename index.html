@@ -4881,6 +4881,7 @@ function nbLines(lines){
   flush(); return out;
 }
 function newsBodyHtml(n){
+  if (n.tag === 'Announcement') return `<div class="nb small nb-ann">${annBody(n.body)}</div>`;   // same layout as the e-mail: form buttons, lists, bold labels
   const paras = String(n.body || '').replace(/\r/g, '').split(/\n\s*\n/).map(p => p.split('\n')).filter(p => p.join('').trim());
   const guide = n.tag === 'Guide';
   return `<div class="nb small">${paras.map((p, k) => {
@@ -6300,6 +6301,7 @@ function annRun(first){ ANN.busy = true; ANN.sure = false; rerender();
     ANN.prog = { total:r.total, sent:r.sent, failed:r.failed, done:r.done, paused:r.paused, id:r.id }; rerender();
     if (!r.done && !r.paused && r.left) return step({ id:r.id }); }).catch(e => { ANN.prog = Object.assign(ANN.prog || { total:0, sent:0 }, { err:String(e.message || e) }); });
   return step(first).then(() => { ANN.busy = false; const P = ANN.prog;
+    if (P && P.done && first.news && !first.id){ LD.loaded = false; loadLd(); }   // the News Flash copy shows straight away
     if (P && P.done){ toast(`Sent to ${P.sent} people`); ANN.f = Object.assign(ANN.f, { subject:'', message:'', button:'', link:'', greet:'name', sign:'' }); }
     return annLoad(); }); }
 document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.anf; if (!k || !ANN.d) return;
@@ -6732,7 +6734,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.68 · 19 Dec 2026';
+const TL_BUILD = 'v14.69 · 19 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -7919,6 +7921,10 @@ load();
 .t2 .an-ctrs{max-height:260px}
 .t2 .an-cc span{opacity:.65;margin-left:4px;font-variant-numeric:tabular-nums}
 .t2 .an-ctrs.except .an-cc.on{background:var(--red-soft);border-color:var(--red-ink);color:var(--red-ink);text-decoration:line-through}
+.t2 .nb.nb-ann p,.nb.nb-ann p{margin:0 0 12px}.nb.nb-ann ul,.nb.nb-ann ol{margin:0 0 12px;padding-left:20px}.nb-ann li{margin-bottom:4px}
+.nb-ann .an-btns{margin:2px 0 12px;display:flex;flex-wrap:wrap;gap:8px}
+.nb-ann .an-cta{display:inline-block;background:var(--green);color:var(--on-green);border-radius:10px;padding:9px 18px;font-weight:500;text-decoration:none}
+.nb-ann a:not(.an-cta){color:var(--green-ink)}
 /* FO detail drawer (fod-) */
 .fod-wrap{position:fixed;inset:0;z-index:80;padding:16px;max-width:none;background:rgba(28,40,34,.32);display:flex;align-items:center;justify-content:center}
 .fod-wrap[hidden]{display:none}
