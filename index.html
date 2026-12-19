@@ -6213,19 +6213,23 @@ document.addEventListener('change', e => { const pv = e.target.closest && e.targ
 /* ===== Announcements (L&D): e-mail everyone or chosen groups, one e-mail per person (an- classes) ===== */
 const ANN = { loaded:false, err:'', d:null, busy:false, sure:false, prog:null, miss:false,
   f:{ groups:['teachers','st','tl','leaders'], centers:[], subject:'', message:'', button:'', link:'', from:'ld', news:true, greet:'name', sign:'', cmode:'all', centers:[] } };
-const ANN_TPL = { r360: { label:'Year-End 360° Review', subject:'Year-End 360° Review: please complete your form', greet:'team', sign:'Learning & Development Team\nSparks English', button:'', link:'',
+const ANN_TPL = { r360: { label:'Year-End 360° Review', subject:'Year-End 360° Review: please complete your form', greet:'team', sign:'Best regards,\nL&D Team\nSparks English', button:'', link:'',
   groups:['teachers','st','tl','leaders'],
   message:`Our Year-End 360° Review has officially begun!
 
 As part of our learning journey, this review is an opportunity to reflect on how each of us has contributed to the team, supported one another, and demonstrated our responsibilities throughout the year.
 
-Depending on your role, you may be asked to provide feedback on your manager, peers, or team members. Your honest and constructive feedback will help us better understand our team's strengths, identify opportunities for growth, and build a stronger working environment for everyone.
+This review serves two purposes:
+1. Acting Period Review: To properly evaluate team members who are currently stepping into the Acting Senior Teacher (ST) or Teacher Leader (TL) roles.
+2. Existing Role Review: To gather feedback on our existing Senior Teachers and Teacher Leaders, recognizing their contributions and identifying opportunities for further development.
 
-Please complete the form relevant to your role:
+Depending on your role, you may be asked to provide feedback on your manager, peers, or team members.
+
+Please complete the respective form:
 * Senior Teacher (ST): https://forms.gle/jQzisMP1wKXAHtJ3A
+This form covers both the review of team members in their Acting Period as Senior Teachers and feedback on our existing Senior Teachers.
 * Teacher Leader (TL): https://forms.gle/WvmNEac9Mcu8gFF36
-
-For all Teachers and Center Managers, please use the respective review form assigned to your role.
+This form covers both the review of team members in their Acting Period as Teacher Leaders and feedback on our existing Teacher Leaders.
 
 A few reminders before submitting:
 * Your responses will be shared anonymously with the relevant individuals.
@@ -6234,10 +6238,10 @@ A few reminders before submitting:
 * Use the open-ended questions to provide additional context, examples, or constructive suggestions where needed.
 
 Rating Guide:
-1 – Never: The behavior is not demonstrated at all.
-2 – Rarely: The behavior is demonstrated occasionally but inconsistently.
-3 – Often: The behavior is demonstrated frequently, with minor inconsistencies.
-4 – Always: The behavior is consistently demonstrated as expected.
+* 1 – Never: The behavior is not demonstrated at all.
+* 2 – Rarely: The behavior is demonstrated occasionally but inconsistently.
+* 3 – Often: The behavior is demonstrated frequently, with minor inconsistencies.
+* 4 – Always: The behavior is consistently demonstrated as expected.
 
 Remember, this is not just about evaluating one another. It is about recognizing the contributions people have made, understanding how we work together, and identifying how we can continue growing as a team.
 
@@ -6260,13 +6264,15 @@ function annBody(msg){ let out = '';
     const fl = () => { if (!buf.length) return;
       if (kind === 'p') out += `<p>${buf.map(annInline).join('<br>')}</p>`;
       else if (kind === 'li') out += `<ul>${buf.map(l => `<li>${annInline(l)}</li>`).join('')}</ul>`;
+      else if (kind === 'ol') out += `<ol>${buf.map(l => `<li>${annInline(l)}</li>`).join('')}</ol>`;
       else out += `<div class="an-btns">${buf.map(m => `<a class="an-cta" href="${esc(m[2])}" target="_blank" rel="noopener">${esc(m[1])}</a>`).join('')}</div>`;
       buf = []; };
-    b.split('\n').filter(l => l.trim()).forEach(l => { const bm = l.match(ANN_BTN_RE), lm = l.match(/^\s*[-•*]\s+(.*)$/), k = bm ? 'btn' : lm ? 'li' : 'p';
-      if (k !== kind){ fl(); kind = k; } buf.push(bm ? bm : lm ? lm[1] : l.trim()); });
+    b.split('\n').filter(l => l.trim()).forEach(l => { const bm = l.match(ANN_BTN_RE), lm = l.match(/^\s*[-•*]\s+(.*)$/), om = l.match(/^\s*\d{1,2}[.)]\s+(.*)$/), k = bm ? 'btn' : lm ? 'li' : om ? 'ol' : 'p';
+      if (k !== kind){ fl(); kind = k; } buf.push(bm ? bm : lm ? lm[1] : om ? om[1] : l.trim()); });
     fl(); });
   return out; }
-function annSignOf(){ const f = ANN.f, d = ANN.d; return String(f.sign || '').trim() || (f.from === 'me' ? d.me.name + '\n' + d.sender.name : d.sender.name); }
+function annSignOf(){ const f = ANN.f, d = ANN.d; const s = String(f.sign || '').trim() || (f.from === 'me' ? d.me.name + '\n' + d.sender.name : d.sender.name);
+  return /,\s*$/.test(s.split('\n')[0]) ? s : 'Warm regards,\n' + s; }
 function annPrevHtml(){ const d = ANN.d, f = ANN.f, ld = f.from === 'ld', name = ld ? d.sender.name : d.me.name;
   const addr = ld ? (d.sender.connected ? d.sender.email : d.me.email) : d.me.email;
   const logo = 'logos/sparks-english.png', btn = f.button ? `<span class="an-cta">${esc(f.button)}</span>` : '';
@@ -6275,7 +6281,7 @@ function annPrevHtml(){ const d = ANN.d, f = ANN.f, ld = f.from === 'ld', name =
     <div class="an-subj">${esc(f.subject) || '<span class="muted">Subject</span>'}</div></div>
     <div class="an-mbody"><div class="an-em"><div class="an-emh"><img src="${logo}" alt="Sparks English" height="24">Learning &amp; Development</div>
     <div class="an-emb"><p>${f.greet === 'team' ? 'Hi Team,' : 'Hi Rina,'}</p>${annBody(f.message) || '<p class="muted">Your message shows here as you type.</p>'}${btn}
-    <p class="an-sig">Warm regards,<br><b>${annSignOf().split('\n').map(esc).join('<br>')}</b></p></div>
+    <p class="an-sig">${(l => esc(l[0]) + '<br><b>' + l.slice(1).map(esc).join('<br>') + '</b>')(annSignOf().split('\n'))}</p></div>
     <div class="an-emf">Sent to you as a teacher at SE-BSD. Reply to this email to reach ${ld ? 'the L&amp;D team' : esc(d.me.name)}.</div></div></div>`; }
 function annSendLabel(c){ return c.n ? `Send to ${c.n} ${c.n === 1 ? 'person' : 'people'}` : 'Nobody selected'; }
 function annLive(){ if (!ANN.d) return; const c = annCount(); const pv = document.getElementById('anPrev'); if (pv) pv.innerHTML = annPrevHtml();
@@ -6309,7 +6315,7 @@ function vAnnounce(){
     <div class="an-f"><label for="an-m">Message <span class="muted small" style="font-weight:400">“- ” or “* ” starts a list · a blank line starts a paragraph · a line ending in a link (e.g. “Teacher Leader (TL): https://…”) becomes a button</span></label><textarea class="an-in" id="an-m" rows="12" data-anf="message" placeholder="Write the announcement. The greeting and the sign-off are added for you.">${esc(f.message)}</textarea></div>
     <div class="an-row2"><div class="an-f"><label for="an-b">Button text <span class="muted small" style="font-weight:400">optional</span></label><input class="an-in" id="an-b" data-anf="button" value="${esc(f.button)}" placeholder="e.g. Open the 360 Review"></div>
       <div class="an-f"><label for="an-l">Button link</label><input class="an-in" id="an-l" data-anf="link" value="${esc(f.link)}" placeholder="https://forms.gle/…"></div></div>
-    <div class="an-f"><label for="an-sg">Sign-off <span class="muted small" style="font-weight:400">after “Warm regards,” · empty = ${f.from === 'me' ? 'your name + L&amp;D' : esc(d.sender.name)}</span></label><textarea class="an-in an-sg" id="an-sg" rows="2" data-anf="sign" placeholder="${esc(f.from === 'me' ? d.me.name + '\n' + d.sender.name : d.sender.name)}">${esc(f.sign)}</textarea></div>
+    <div class="an-f"><label for="an-sg">Sign-off <span class="muted small" style="font-weight:400">first line is the closing (e.g. “Best regards,”) · empty = “Warm regards,” + ${f.from === 'me' ? 'your name + L&amp;D' : esc(d.sender.name)}</span></label><textarea class="an-in an-sg" id="an-sg" rows="3" data-anf="sign" placeholder="${esc(f.from === 'me' ? d.me.name + '\n' + d.sender.name : d.sender.name)}">${esc(f.sign)}</textarea></div>
     <label class="an-tick"><input type="checkbox" data-anf="news" ${f.news ? 'checked' : ''}> Also post it in News Flash</label>
     <div class="an-acts">${ANN.sure ? `<span class="small an-q">Send now? This can’t be undone.</span><button class="an-b" data-act="ann_no">Cancel</button><button class="an-b p" data-act="ann_go" ${ANN.busy ? 'disabled' : ''}>Yes, send to ${c.n}</button>`
       : `<button class="an-b" data-act="ann_test" ${ANN.busy ? 'disabled' : ''}>Send a test to me</button><button class="an-b p" data-act="ann_send" ${ANN.busy || !c.n || P && !P.done && !P.err && !P.paused ? 'disabled' : ''}>${annSendLabel(c)}</button>`}</div>
@@ -6757,7 +6763,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.66 · 19 Dec 2026';
+const TL_BUILD = 'v14.67 · 19 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -7920,7 +7926,7 @@ load();
 .t2 .an-em{background:#fff;border-radius:12px;max-width:520px;margin:0 auto;overflow:hidden;border:1px solid #e3ebe6;color:#18261f}
 .t2 .an-emh{padding:14px 24px;border-bottom:1px solid #edf2ef;display:flex;align-items:center;gap:10px;font-size:12px;color:#5b6b63}
 .t2 .an-emb{padding:22px 24px;font-size:13.5px;line-height:1.6}
-.t2 .an-emb p{margin:0 0 12px}.t2 .an-emb ul{margin:0 0 14px;padding-left:18px}.t2 .an-emb li{margin-bottom:4px}
+.t2 .an-emb p{margin:0 0 12px}.t2 .an-emb ul,.t2 .an-emb ol{margin:0 0 14px;padding-left:18px}.t2 .an-emb li{margin-bottom:4px}
 .t2 .an-emb .an-sig{margin:0}
 .t2 .an-cta{display:inline-block;background:#1e5a40;color:#fff;border-radius:10px;padding:10px 20px;font-weight:500;font-size:13.5px;margin:4px 0 14px}
 .t2 .an-emf{padding:14px 24px;border-top:1px solid #edf2ef;font-size:11.5px;color:#7a8a82}
