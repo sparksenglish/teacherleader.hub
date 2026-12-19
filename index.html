@@ -6211,8 +6211,8 @@ document.addEventListener('toggle', e => { const t = e.target;
 document.addEventListener('change', e => { if (e.target.matches && e.target.matches('[data-wkmcat]')) { WK.mcat = e.target.value; rerender(false); } });
 document.addEventListener('change', e => { const pv = e.target.closest && e.target.closest('[data-wkpv]'); if (pv && pv.value){ const b = document.createElement('button'); b.dataset.c = pv.value; b.dataset.preview = '1'; LD_ACTS.wk_read(b); } });
 /* ===== Announcements (L&D): e-mail everyone or chosen groups, one e-mail per person (an- classes) ===== */
-const ANN = { loaded:false, err:'', d:null, busy:false, sure:false, prog:null, miss:false, pickC:false,
-  f:{ groups:['teachers','st','tl','leaders'], centers:[], subject:'', message:'', button:'', link:'', from:'ld', news:true, greet:'name', sign:'' } };
+const ANN = { loaded:false, err:'', d:null, busy:false, sure:false, prog:null, miss:false,
+  f:{ groups:['teachers','st','tl','leaders'], centers:[], subject:'', message:'', button:'', link:'', from:'ld', news:true, greet:'name', sign:'', cmode:'all', centers:[] } };
 const ANN_TPL = { r360: { label:'Year-End 360° Review', subject:'Year-End 360° Review: please complete your form', greet:'team', sign:'Learning & Development Team\nSparks English', button:'', link:'',
   groups:['teachers','st','tl','leaders'],
   message:`Our Year-End 360° Review has officially begun!
@@ -6244,8 +6244,11 @@ Remember, this is not just about evaluating one another. It is about recognizing
 Thank you for taking the time to share your honest feedback and for being part of our learning journey!` } };
 function annLoad(){ return api('getAnnounceData').then(t => { ANN.d = JSON.parse(t); ANN.loaded = true; ANN.err = ''; if (CUR === 'ldann') rerender(); })
   .catch(e => { ANN.err = String(e.message || e); ANN.loaded = true; if (CUR === 'ldann') rerender(); }); }
-function annSel(){ const f = ANN.f, cs = f.centers;
-  return (ANN.d.people || []).filter(p => f.groups.includes(p[0]) && (!cs.length || cs.some(c => String(p[1]).split(/\s*,\s*/).includes(c)))); }
+function annCtrs(p){ return String(p[1] || '').split(/\s*,\s*/).filter(Boolean); }
+function annInCtr(p){ const f = ANN.f, cs = f.cmode === 'all' ? [] : f.centers; if (f.cmode === 'only' && !cs.length) return false; if (!cs.length) return true; const mine = annCtrs(p);
+  return f.cmode === 'except' ? !mine.length || mine.some(c => !cs.includes(c)) : mine.some(c => cs.includes(c)); }
+function annSel(){ const f = ANN.f; return (ANN.d.people || []).filter(p => f.groups.includes(p[0]) && annInCtr(p)); }
+function annPayload(extra){ const f = ANN.f; return Object.assign({}, f, { centers: f.cmode === 'all' ? [] : f.centers.slice() }, extra || {}); }
 function annCount(){ const sel = annSel(), ok = sel.filter(p => p[2]), miss = sel.filter(p => !p[2]), ctr = new Set(ok.map(p => p[1]).filter(Boolean));
   return { n: ok.length, miss, centers: ctr.size }; }
 function annFirst(n){ const w = String(n || '').trim().split(/\s+/).filter(x => !/^(RR\.?|NI|I|DR\.?|MR\.?|MS\.?|MRS\.?)$/i.test(x)); const f = w[0] || ''; return f ? f[0].toUpperCase() + f.slice(1).toLowerCase() : ''; }
@@ -6290,8 +6293,12 @@ function vAnnounce(){
   return `${prog}<div class="an-grid"><section class="an-card">
     <div class="an-tpl"><span class="an-h" style="margin:0">Start from a template</span>${Object.keys(ANN_TPL).map(k => `<button type="button" class="an-chip" data-act="ann_tpl" data-v="${k}">${esc(ANN_TPL[k].label)}</button>`).join('')}</div>
     <div><div class="an-h">Who gets it</div><div class="an-chips">${d.groups.map(g => chip(g.k, g.label, f.groups.includes(g.k), 'ann_g')).join('')}
-      ${chip('', f.centers.length ? `${f.centers.length} center${f.centers.length > 1 ? 's' : ''}` : 'Pick centers…', f.centers.length, 'ann_pickc')}</div>
-      ${ANN.pickC ? `<div class="an-ctrs"><div class="an-chips">${ctrs.map(x => chip(x, x, f.centers.includes(x), 'ann_c')).join('')}</div>${f.centers.length ? `<button type="button" class="linkbtn small" data-act="ann_call">Clear — send to all centers</button>` : ''}</div>` : ''}</div>
+</div></div>
+    <div><div class="an-h">Which centers</div><div class="an-seg">${[['all','All centers'],['only','Only these centers'],['except','All except these']].map(([k, l]) => `<button type="button" class="${f.cmode === k ? 'on' : ''}" data-act="ann_cmode" data-v="${k}" aria-pressed="${f.cmode === k}">${l}</button>`).join('')}</div>
+      ${f.cmode !== 'all' ? (() => { const per = {}; (d.people || []).forEach(p => { if (p[2] && f.groups.includes(p[0])) annCtrs(p).forEach(c => { per[c] = (per[c] || 0) + 1; }); });
+        return `<div class="an-ctrs ${f.cmode}"><p class="muted small" style="margin:0 0 8px">${f.cmode === 'except' ? 'Press the centers that should <b>not</b> get it.' : 'Press the centers that should get it.'}${f.centers.length ? ` <button type="button" class="linkbtn small" data-act="ann_call">Clear</button>` : ''}</p>
+        <div class="an-chips">${ctrs.map(x => `<button type="button" class="an-chip an-cc${f.centers.includes(x) ? ' on' : ''}" data-act="ann_c" data-v="${esc(x)}" aria-pressed="${f.centers.includes(x)}">${esc(x.replace(/^SE-/, ''))} <span>${per[x] || 0}</span></button>`).join('')}</div>
+        ${f.centers.length ? `<p class="small" style="margin:8px 0 0">${f.cmode === 'except' ? 'Left out' : 'Only'}: ${f.centers.map(esc).join(', ')}</p>` : `<p class="small an-warn" style="margin:8px 0 0">${f.cmode === 'except' ? 'No center left out yet — this still goes to every center.' : 'Pick at least one center.'}</p>`}</div>`; })() : ''}</div>
     <div class="an-count" id="anCount"><b>${c.n}</b> ${c.n === 1 ? 'person' : 'people'} will get it · ${c.centers} center${c.centers === 1 ? '' : 's'}${c.miss.length ? `<span class="an-warn">· ${c.miss.length} have no email in the sheet</span><button type="button" class="linkbtn small an-see" data-act="ann_miss">${ANN.miss ? 'Hide' : 'See list'}</button>` : ''}</div>
     ${ANN.miss && c.miss.length ? `<div class="an-miss small">${c.miss.map(p => `${esc(p[3])} <span class="muted">· ${esc(p[1])}</span>`).join('<br>')}<div class="muted" style="margin-top:6px">Add their email in the Teachers tab and they are included next time.</div></div>` : ''}
     <div class="an-f"><label>Send as</label><div class="an-from">
@@ -6326,23 +6333,23 @@ document.addEventListener('change', e => { const k = e.target.dataset && e.targe
 Object.assign(LD_ACTS, {
   ann_reload: () => { ANN.loaded = false; ANN.err = ''; rerender(); },
   ann_g: a => { const g = ANN.f.groups, k = a.dataset.v; ANN.f.groups = g.includes(k) ? g.filter(x => x !== k) : g.concat(k); ANN.sure = false; rerender(); },
-  ann_pickc: () => { ANN.pickC = !ANN.pickC; rerender(); },
+  ann_cmode: a => { ANN.f.cmode = a.dataset.v; ANN.sure = false; rerender(); },
   ann_c: a => { const c = ANN.f.centers, k = a.dataset.v; ANN.f.centers = c.includes(k) ? c.filter(x => x !== k) : c.concat(k); ANN.sure = false; rerender(); },
   ann_call: () => { ANN.f.centers = []; rerender(); },
   ann_miss: () => { ANN.miss = !ANN.miss; rerender(); },
   ann_from: a => { ANN.f.from = a.dataset.v; rerender(); },
   ann_greet: a => { ANN.f.greet = a.dataset.v; rerender(); },
-  ann_tpl: a => { const t = ANN_TPL[a.dataset.v]; if (!t) return; ANN.f = Object.assign(ANN.f, { subject:t.subject, message:t.message, greet:t.greet, sign:t.sign, button:t.button, link:t.link, groups:t.groups.slice(), centers:[], from:'ld' }); ANN.sure = false; rerender(); toast(t.label + ' loaded — check it, then send a test to yourself'); },
+  ann_tpl: a => { const t = ANN_TPL[a.dataset.v]; if (!t) return; ANN.f = Object.assign(ANN.f, { subject:t.subject, message:t.message, greet:t.greet, sign:t.sign, button:t.button, link:t.link, groups:t.groups.slice(), from:'ld' }); ANN.sure = false; rerender(); toast(t.label + ' loaded — check it, then send a test to yourself'); },
   ann_progx: () => { ANN.prog = null; rerender(); },
   ann_no: () => { ANN.sure = false; rerender(); },
   ann_test: () => { if (ANN.busy) return; ANN.busy = true; rerender();
-    api('announceSend', JSON.stringify(Object.assign({}, ANN.f, { test:true }))).then(t => { toast('Test sent to ' + JSON.parse(t).to); }).catch(e => toast(String(e.message || e))).then(() => { ANN.busy = false; rerender(); }); },
+    api('announceSend', JSON.stringify(annPayload({ test:true }))).then(t => { toast('Test sent to ' + JSON.parse(t).to); }).catch(e => toast(String(e.message || e))).then(() => { ANN.busy = false; rerender(); }); },
   ann_send: () => { const f = ANN.f; if (!annCount().n) return toast('Pick at least one group with people in it.');
     if (f.subject.trim().length < 3) return toast('Add a subject first.');
     if (f.message.trim().length < 10) return toast('Write the message first.');
     if (f.button.trim() && !/^https?:\/\/\S+$/.test(f.link.trim())) return toast('The button needs a link that starts with https://');
     ANN.sure = true; rerender(); },
-  ann_go: () => { if (ANN.busy) return; ANN.prog = { total:annCount().n, sent:0 }; annRun(Object.assign({}, ANN.f)); },
+  ann_go: () => { if (ANN.busy) return; ANN.prog = { total:annCount().n, sent:0 }; annRun(annPayload()); },
   ann_resume: a => { if (ANN.busy) return; ANN.prog = { total:0, sent:0 }; annRun({ id:a.dataset.id }); }
 });
 document.addEventListener('input', e => { const f = e.target.dataset && e.target.dataset.hof; if (f && WK.hoEdit) WK.hoEdit[f] = e.target.value; });
@@ -6750,7 +6757,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.65 · 19 Dec 2026';
+const TL_BUILD = 'v14.66 · 19 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -7930,6 +7937,13 @@ load();
 .t2 .an-btns .an-cta{margin:0;text-decoration:none}
 .t2 .an-emb a{color:#1e5a40}.t2 .an-emb a.an-cta{color:#fff}
 .t2 textarea.an-sg{min-height:0}
+.t2 .an-seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:10px;overflow:hidden}
+.t2 .an-seg button{border:0;background:var(--card);color:var(--ink);font:inherit;font-size:12.5px;padding:7px 14px;cursor:pointer;border-right:1px solid var(--line-strong)}
+.t2 .an-seg button:last-child{border-right:0}
+.t2 .an-seg button.on{background:var(--green);color:var(--on-green)}
+.t2 .an-ctrs{max-height:260px}
+.t2 .an-cc span{opacity:.65;margin-left:4px;font-variant-numeric:tabular-nums}
+.t2 .an-ctrs.except .an-cc.on{background:var(--red-soft);border-color:var(--red-ink);color:var(--red-ink);text-decoration:line-through}
 /* FO detail drawer (fod-) */
 .fod-wrap{position:fixed;inset:0;z-index:80;padding:16px;max-width:none;background:rgba(28,40,34,.32);display:flex;align-items:center;justify-content:center}
 .fod-wrap[hidden]{display:none}
