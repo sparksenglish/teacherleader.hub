@@ -6212,7 +6212,36 @@ document.addEventListener('change', e => { if (e.target.matches && e.target.matc
 document.addEventListener('change', e => { const pv = e.target.closest && e.target.closest('[data-wkpv]'); if (pv && pv.value){ const b = document.createElement('button'); b.dataset.c = pv.value; b.dataset.preview = '1'; LD_ACTS.wk_read(b); } });
 /* ===== Announcements (L&D): e-mail everyone or chosen groups, one e-mail per person (an- classes) ===== */
 const ANN = { loaded:false, err:'', d:null, busy:false, sure:false, prog:null, miss:false, pickC:false,
-  f:{ groups:['teachers','st','tl','leaders'], centers:[], subject:'', message:'', button:'', link:'', from:'ld', news:true } };
+  f:{ groups:['teachers','st','tl','leaders'], centers:[], subject:'', message:'', button:'', link:'', from:'ld', news:true, greet:'name', sign:'' } };
+const ANN_TPL = { r360: { label:'Year-End 360° Review', subject:'Year-End 360° Review: please complete your form', greet:'team', sign:'Learning & Development Team\nSparks English', button:'', link:'',
+  groups:['teachers','st','tl','leaders'],
+  message:`Our Year-End 360° Review has officially begun!
+
+As part of our learning journey, this review is an opportunity to reflect on how each of us has contributed to the team, supported one another, and demonstrated our responsibilities throughout the year.
+
+Depending on your role, you may be asked to provide feedback on your manager, peers, or team members. Your honest and constructive feedback will help us better understand our team's strengths, identify opportunities for growth, and build a stronger working environment for everyone.
+
+Please complete the form relevant to your role:
+* Senior Teacher (ST): https://forms.gle/jQzisMP1wKXAHtJ3A
+* Teacher Leader (TL): https://forms.gle/WvmNEac9Mcu8gFF36
+
+For all Teachers and Center Managers, please use the respective review form assigned to your role.
+
+A few reminders before submitting:
+* Your responses will be shared anonymously with the relevant individuals.
+* Please select your role accurately, as some questions are specific to each role's responsibilities and interactions.
+* Rate each statement based on your direct observations and experiences.
+* Use the open-ended questions to provide additional context, examples, or constructive suggestions where needed.
+
+Rating Guide:
+1 – Never: The behavior is not demonstrated at all.
+2 – Rarely: The behavior is demonstrated occasionally but inconsistently.
+3 – Often: The behavior is demonstrated frequently, with minor inconsistencies.
+4 – Always: The behavior is consistently demonstrated as expected.
+
+Remember, this is not just about evaluating one another. It is about recognizing the contributions people have made, understanding how we work together, and identifying how we can continue growing as a team.
+
+Thank you for taking the time to share your honest feedback and for being part of our learning journey!` } };
 function annLoad(){ return api('getAnnounceData').then(t => { ANN.d = JSON.parse(t); ANN.loaded = true; ANN.err = ''; if (CUR === 'ldann') rerender(); })
   .catch(e => { ANN.err = String(e.message || e); ANN.loaded = true; if (CUR === 'ldann') rerender(); }); }
 function annSel(){ const f = ANN.f, cs = f.centers;
@@ -6220,9 +6249,21 @@ function annSel(){ const f = ANN.f, cs = f.centers;
 function annCount(){ const sel = annSel(), ok = sel.filter(p => p[2]), miss = sel.filter(p => !p[2]), ctr = new Set(ok.map(p => p[1]).filter(Boolean));
   return { n: ok.length, miss, centers: ctr.size }; }
 function annFirst(n){ const w = String(n || '').trim().split(/\s+/).filter(x => !/^(RR\.?|NI|I|DR\.?|MR\.?|MS\.?|MRS\.?)$/i.test(x)); const f = w[0] || ''; return f ? f[0].toUpperCase() + f.slice(1).toLowerCase() : ''; }
-function annBody(msg){ return String(msg || '').replace(/\r/g, '').split(/\n\s*\n/).map(b => { const lines = b.split('\n').filter(l => l.trim()); let out = '', para = [], list = [];
-    const fl = () => { if (para.length) out += `<p>${para.map(esc).join('<br>')}</p>`; if (list.length) out += `<ul>${list.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`; para = []; list = []; };
-    lines.forEach(l => { const m = l.match(/^\s*[-•*]\s+(.*)$/); if (m){ if (para.length){ const k = list; list = []; fl(); list = k; } list.push(m[1]); } else { if (list.length){ const k = para; para = []; fl(); para = k; } para.push(l.trim()); } }); fl(); return out; }).join(''); }
+const ANN_BTN_RE = /^\s*(?:[-•*]\s+)?([^\s].{0,88}?)\s*[:\u2013\u2014-]?\s+(https?:\/\/\S+)\s*$/;
+function annInline(t){ let e = esc(t); const m = e.match(/^([^:]{2,24}):\s+(\S.*)$/); if (m && !/https?$/.test(m[1])) e = `<b>${m[1]}:</b> ${m[2]}`;
+  return e.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); }
+function annBody(msg){ let out = '';
+  String(msg || '').replace(/\r/g, '').split(/\n\s*\n/).forEach(b => { let kind = '', buf = [];
+    const fl = () => { if (!buf.length) return;
+      if (kind === 'p') out += `<p>${buf.map(annInline).join('<br>')}</p>`;
+      else if (kind === 'li') out += `<ul>${buf.map(l => `<li>${annInline(l)}</li>`).join('')}</ul>`;
+      else out += `<div class="an-btns">${buf.map(m => `<a class="an-cta" href="${esc(m[2])}" target="_blank" rel="noopener">${esc(m[1])}</a>`).join('')}</div>`;
+      buf = []; };
+    b.split('\n').filter(l => l.trim()).forEach(l => { const bm = l.match(ANN_BTN_RE), lm = l.match(/^\s*[-•*]\s+(.*)$/), k = bm ? 'btn' : lm ? 'li' : 'p';
+      if (k !== kind){ fl(); kind = k; } buf.push(bm ? bm : lm ? lm[1] : l.trim()); });
+    fl(); });
+  return out; }
+function annSignOf(){ const f = ANN.f, d = ANN.d; return String(f.sign || '').trim() || (f.from === 'me' ? d.me.name + '\n' + d.sender.name : d.sender.name); }
 function annPrevHtml(){ const d = ANN.d, f = ANN.f, ld = f.from === 'ld', name = ld ? d.sender.name : d.me.name;
   const addr = ld ? (d.sender.connected ? d.sender.email : d.me.email) : d.me.email;
   const logo = 'logos/sparks-english.png', btn = f.button ? `<span class="an-cta">${esc(f.button)}</span>` : '';
@@ -6230,8 +6271,8 @@ function annPrevHtml(){ const d = ANN.d, f = ANN.f, ld = f.from === 'ld', name =
     ${ld && !d.sender.connected ? `<div><b>Replies go to:</b> ${esc(d.sender.email)}</div>` : ''}<div><b>To:</b> each person on their own (no one sees the list)</div>
     <div class="an-subj">${esc(f.subject) || '<span class="muted">Subject</span>'}</div></div>
     <div class="an-mbody"><div class="an-em"><div class="an-emh"><img src="${logo}" alt="Sparks English" height="24">Learning &amp; Development</div>
-    <div class="an-emb"><p>Hi Rina,</p>${annBody(f.message) || '<p class="muted">Your message shows here as you type.</p>'}${btn}
-    <p class="an-sig">Warm regards,<br><b>${ld ? esc(d.sender.name) : esc(d.me.name) + '<br>' + esc(d.sender.name)}</b></p></div>
+    <div class="an-emb"><p>${f.greet === 'team' ? 'Hi Team,' : 'Hi Rina,'}</p>${annBody(f.message) || '<p class="muted">Your message shows here as you type.</p>'}${btn}
+    <p class="an-sig">Warm regards,<br><b>${annSignOf().split('\n').map(esc).join('<br>')}</b></p></div>
     <div class="an-emf">Sent to you as a teacher at SE-BSD. Reply to this email to reach ${ld ? 'the L&amp;D team' : esc(d.me.name)}.</div></div></div>`; }
 function annSendLabel(c){ return c.n ? `Send to ${c.n} ${c.n === 1 ? 'person' : 'people'}` : 'Nobody selected'; }
 function annLive(){ if (!ANN.d) return; const c = annCount(); const pv = document.getElementById('anPrev'); if (pv) pv.innerHTML = annPrevHtml();
@@ -6247,6 +6288,7 @@ function vAnnounce(){
     <p class="muted small" style="margin:0">${P.err ? `<span style="color:var(--red-ink)">${esc(P.err)}</span>${P.id ? ' — press Continue in the list below to send the rest.' : ''}` : P.done ? 'Done. It is in the list below.' : P.paused ? 'The rest goes out when you press Continue tomorrow.' : 'Keep this page open until it finishes. About 40 e-mails go out every few seconds.'}</p></section>` : '';
   const log = d.log || [];
   return `${prog}<div class="an-grid"><section class="an-card">
+    <div class="an-tpl"><span class="an-h" style="margin:0">Start from a template</span>${Object.keys(ANN_TPL).map(k => `<button type="button" class="an-chip" data-act="ann_tpl" data-v="${k}">${esc(ANN_TPL[k].label)}</button>`).join('')}</div>
     <div><div class="an-h">Who gets it</div><div class="an-chips">${d.groups.map(g => chip(g.k, g.label, f.groups.includes(g.k), 'ann_g')).join('')}
       ${chip('', f.centers.length ? `${f.centers.length} center${f.centers.length > 1 ? 's' : ''}` : 'Pick centers…', f.centers.length, 'ann_pickc')}</div>
       ${ANN.pickC ? `<div class="an-ctrs"><div class="an-chips">${ctrs.map(x => chip(x, x, f.centers.includes(x), 'ann_c')).join('')}</div>${f.centers.length ? `<button type="button" class="linkbtn small" data-act="ann_call">Clear — send to all centers</button>` : ''}</div>` : ''}</div>
@@ -6256,9 +6298,11 @@ function vAnnounce(){
       <button type="button" class="an-opt${f.from === 'ld' ? ' on' : ''}" data-act="ann_from" data-v="ld"><b>${esc(d.sender.name)}</b><span>${d.sender.connected ? esc(d.sender.email) + ' · replies go to the L&amp;D inbox' : 'Sent from your address for now · replies go to ' + esc(d.sender.email)}</span></button>
       <button type="button" class="an-opt${f.from === 'me' ? ' on' : ''}" data-act="ann_from" data-v="me"><b>${esc(d.me.first || d.me.name)}</b><span>your own email · replies come to you</span></button></div></div>
     <div class="an-f"><label for="an-s">Subject</label><input class="an-in" id="an-s" data-anf="subject" value="${esc(f.subject)}" placeholder="e.g. 360 Review is open — please complete it by 31 December"></div>
-    <div class="an-f"><label for="an-m">Message <span class="muted small" style="font-weight:400">start a line with “- ” for a list · leave a blank line between paragraphs</span></label><textarea class="an-in" id="an-m" rows="9" data-anf="message" placeholder="Write the announcement. “Hi Rina,” and the sign-off are added for you.">${esc(f.message)}</textarea></div>
+    <div class="an-f"><label>Greeting</label><div class="an-chips">${chip('name', 'Hi [first name],', f.greet !== 'team', 'ann_greet')}${chip('team', 'Hi Team,', f.greet === 'team', 'ann_greet')}</div></div>
+    <div class="an-f"><label for="an-m">Message <span class="muted small" style="font-weight:400">“- ” or “* ” starts a list · a blank line starts a paragraph · a line ending in a link (e.g. “Teacher Leader (TL): https://…”) becomes a button</span></label><textarea class="an-in" id="an-m" rows="12" data-anf="message" placeholder="Write the announcement. The greeting and the sign-off are added for you.">${esc(f.message)}</textarea></div>
     <div class="an-row2"><div class="an-f"><label for="an-b">Button text <span class="muted small" style="font-weight:400">optional</span></label><input class="an-in" id="an-b" data-anf="button" value="${esc(f.button)}" placeholder="e.g. Open the 360 Review"></div>
       <div class="an-f"><label for="an-l">Button link</label><input class="an-in" id="an-l" data-anf="link" value="${esc(f.link)}" placeholder="https://forms.gle/…"></div></div>
+    <div class="an-f"><label for="an-sg">Sign-off <span class="muted small" style="font-weight:400">after “Warm regards,” · empty = ${f.from === 'me' ? 'your name + L&amp;D' : esc(d.sender.name)}</span></label><textarea class="an-in an-sg" id="an-sg" rows="2" data-anf="sign" placeholder="${esc(f.from === 'me' ? d.me.name + '\n' + d.sender.name : d.sender.name)}">${esc(f.sign)}</textarea></div>
     <label class="an-tick"><input type="checkbox" data-anf="news" ${f.news ? 'checked' : ''}> Also post it in News Flash</label>
     <div class="an-acts">${ANN.sure ? `<span class="small an-q">Send now? This can’t be undone.</span><button class="an-b" data-act="ann_no">Cancel</button><button class="an-b p" data-act="ann_go" ${ANN.busy ? 'disabled' : ''}>Yes, send to ${c.n}</button>`
       : `<button class="an-b" data-act="ann_test" ${ANN.busy ? 'disabled' : ''}>Send a test to me</button><button class="an-b p" data-act="ann_send" ${ANN.busy || !c.n || P && !P.done && !P.err && !P.paused ? 'disabled' : ''}>${annSendLabel(c)}</button>`}</div>
@@ -6274,7 +6318,7 @@ function annRun(first){ ANN.busy = true; ANN.sure = false; rerender();
     ANN.prog = { total:r.total, sent:r.sent, failed:r.failed, done:r.done, paused:r.paused, id:r.id }; rerender();
     if (!r.done && !r.paused && r.left) return step({ id:r.id }); }).catch(e => { ANN.prog = Object.assign(ANN.prog || { total:0, sent:0 }, { err:String(e.message || e) }); });
   return step(first).then(() => { ANN.busy = false; const P = ANN.prog;
-    if (P && P.done){ toast(`Sent to ${P.sent} people`); ANN.f = Object.assign(ANN.f, { subject:'', message:'', button:'', link:'' }); }
+    if (P && P.done){ toast(`Sent to ${P.sent} people`); ANN.f = Object.assign(ANN.f, { subject:'', message:'', button:'', link:'', greet:'name', sign:'' }); }
     return annLoad(); }); }
 document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.anf; if (!k || !ANN.d) return;
   ANN.f[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; annLive(); });
@@ -6287,6 +6331,8 @@ Object.assign(LD_ACTS, {
   ann_call: () => { ANN.f.centers = []; rerender(); },
   ann_miss: () => { ANN.miss = !ANN.miss; rerender(); },
   ann_from: a => { ANN.f.from = a.dataset.v; rerender(); },
+  ann_greet: a => { ANN.f.greet = a.dataset.v; rerender(); },
+  ann_tpl: a => { const t = ANN_TPL[a.dataset.v]; if (!t) return; ANN.f = Object.assign(ANN.f, { subject:t.subject, message:t.message, greet:t.greet, sign:t.sign, button:t.button, link:t.link, groups:t.groups.slice(), centers:[], from:'ld' }); ANN.sure = false; rerender(); toast(t.label + ' loaded — check it, then send a test to yourself'); },
   ann_progx: () => { ANN.prog = null; rerender(); },
   ann_no: () => { ANN.sure = false; rerender(); },
   ann_test: () => { if (ANN.busy) return; ANN.busy = true; rerender();
@@ -6704,7 +6750,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.64 · 19 Dec 2026';
+const TL_BUILD = 'v14.65 · 19 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -7879,6 +7925,11 @@ load();
 .t2 .an-tbl td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
 .t2 .an-pill{display:inline-block;border-radius:99px;padding:2px 9px;font-size:11.5px;font-weight:500;background:var(--green-soft);color:var(--green-ink)}
 @media (max-width:900px){.t2 .an-grid{grid-template-columns:1fr}.t2 .an-mail{position:static}.t2 .an-from,.t2 .an-row2{grid-template-columns:1fr}}
+.t2 .an-tpl{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.t2 .an-btns{margin:2px 0 14px;display:flex;flex-wrap:wrap;gap:8px}
+.t2 .an-btns .an-cta{margin:0;text-decoration:none}
+.t2 .an-emb a{color:#1e5a40}.t2 .an-emb a.an-cta{color:#fff}
+.t2 textarea.an-sg{min-height:0}
 /* FO detail drawer (fod-) */
 .fod-wrap{position:fixed;inset:0;z-index:80;padding:16px;max-width:none;background:rgba(28,40,34,.32);display:flex;align-items:center;justify-content:center}
 .fod-wrap[hidden]{display:none}
