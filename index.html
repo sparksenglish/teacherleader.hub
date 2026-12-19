@@ -6213,39 +6213,8 @@ document.addEventListener('change', e => { const pv = e.target.closest && e.targ
 /* ===== Announcements (L&D): e-mail everyone or chosen groups, one e-mail per person (an- classes) ===== */
 const ANN = { loaded:false, err:'', d:null, busy:false, sure:false, prog:null, miss:false,
   f:{ groups:['teachers','st','tl','leaders'], centers:[], subject:'', message:'', button:'', link:'', from:'ld', news:true, greet:'name', sign:'', cmode:'all', centers:[] } };
-const ANN_TPL = { r360: { label:'Year-End 360° Review', subject:'Year-End 360° Review: please complete your form', greet:'team', sign:'Best regards,\nL&D Team\nSparks English', button:'', link:'',
-  groups:['teachers','st','tl','leaders'],
-  message:`Our Year-End 360° Review has officially begun!
-
-As part of our learning journey, this review is an opportunity to reflect on how each of us has contributed to the team, supported one another, and demonstrated our responsibilities throughout the year.
-
-This review serves two purposes:
-1. Acting Period Review: To properly evaluate team members who are currently stepping into the Acting Senior Teacher (ST) or Teacher Leader (TL) roles.
-2. Existing Role Review: To gather feedback on our existing Senior Teachers and Teacher Leaders, recognizing their contributions and identifying opportunities for further development.
-
-Depending on your role, you may be asked to provide feedback on your manager, peers, or team members.
-
-Please complete the respective form:
-* Senior Teacher (ST): https://forms.gle/jQzisMP1wKXAHtJ3A
-This form covers both the review of team members in their Acting Period as Senior Teachers and feedback on our existing Senior Teachers.
-* Teacher Leader (TL): https://forms.gle/WvmNEac9Mcu8gFF36
-This form covers both the review of team members in their Acting Period as Teacher Leaders and feedback on our existing Teacher Leaders.
-
-A few reminders before submitting:
-* Your responses will be shared anonymously with the relevant individuals.
-* Please select your role accurately, as some questions are specific to each role's responsibilities and interactions.
-* Rate each statement based on your direct observations and experiences.
-* Use the open-ended questions to provide additional context, examples, or constructive suggestions where needed.
-
-Rating Guide:
-* 1 – Never: The behavior is not demonstrated at all.
-* 2 – Rarely: The behavior is demonstrated occasionally but inconsistently.
-* 3 – Often: The behavior is demonstrated frequently, with minor inconsistencies.
-* 4 – Always: The behavior is consistently demonstrated as expected.
-
-Remember, this is not just about evaluating one another. It is about recognizing the contributions people have made, understanding how we work together, and identifying how we can continue growing as a team.
-
-Thank you for taking the time to share your honest feedback and for being part of our learning journey!` } };
+const ANN_TPL = {};   // the templates come from the server (getAnnounceData → templates)
+const annTpls = () => (ANN.d && ANN.d.templates) || ANN_TPL;
 function annLoad(){ return api('getAnnounceData').then(t => { ANN.d = JSON.parse(t); ANN.loaded = true; ANN.err = ''; if (CUR === 'ldann') rerender(); })
   .catch(e => { ANN.err = String(e.message || e); ANN.loaded = true; if (CUR === 'ldann') rerender(); }); }
 function annCtrs(p){ return String(p[1] || '').split(/\s*,\s*/).filter(Boolean); }
@@ -6297,7 +6266,7 @@ function vAnnounce(){
     <p class="muted small" style="margin:0">${P.err ? `<span style="color:var(--red-ink)">${esc(P.err)}</span>${P.id ? ' — press Continue in the list below to send the rest.' : ''}` : P.done ? 'Done. It is in the list below.' : P.paused ? 'The rest goes out when you press Continue tomorrow.' : 'Keep this page open until it finishes. About 40 e-mails go out every few seconds.'}</p></section>` : '';
   const log = d.log || [];
   return `${prog}<div class="an-grid"><section class="an-card">
-    <div class="an-tpl"><span class="an-h" style="margin:0">Start from a template</span>${Object.keys(ANN_TPL).map(k => `<button type="button" class="an-chip" data-act="ann_tpl" data-v="${k}">${esc(ANN_TPL[k].label)}</button>`).join('')}</div>
+    <div class="an-tpl"><span class="an-h" style="margin:0">Start from a template</span>${Object.keys(annTpls()).map(k => `<button type="button" class="an-chip" data-act="ann_tpl" data-v="${k}">${esc(annTpls()[k].label)}</button>`).join('')}</div>
     <div><div class="an-h">Who gets it</div><div class="an-chips">${d.groups.map(g => chip(g.k, g.label, f.groups.includes(g.k), 'ann_g')).join('')}
 </div></div>
     <div><div class="an-h">Which centers</div><div class="an-seg">${[['all','All centers'],['only','Only these centers'],['except','All except these']].map(([k, l]) => `<button type="button" class="${f.cmode === k ? 'on' : ''}" data-act="ann_cmode" data-v="${k}" aria-pressed="${f.cmode === k}">${l}</button>`).join('')}</div>
@@ -6345,7 +6314,7 @@ Object.assign(LD_ACTS, {
   ann_miss: () => { ANN.miss = !ANN.miss; rerender(); },
   ann_from: a => { ANN.f.from = a.dataset.v; rerender(); },
   ann_greet: a => { ANN.f.greet = a.dataset.v; rerender(); },
-  ann_tpl: a => { const t = ANN_TPL[a.dataset.v]; if (!t) return; ANN.f = Object.assign(ANN.f, { subject:t.subject, message:t.message, greet:t.greet, sign:t.sign, button:t.button, link:t.link, groups:t.groups.slice(), from:'ld' }); ANN.sure = false; rerender(); toast(t.label + ' loaded — check it, then send a test to yourself'); },
+  ann_tpl: a => { const t = annTpls()[a.dataset.v]; if (!t) return; ANN.f = Object.assign(ANN.f, { subject:t.subject, message:t.message, greet:t.greet, sign:t.sign, button:t.button, link:t.link, groups:t.groups.slice(), from:'ld' }); ANN.sure = false; rerender(); toast(t.label + ' loaded — check it, then send a test to yourself'); },
   ann_progx: () => { ANN.prog = null; rerender(); },
   ann_no: () => { ANN.sure = false; rerender(); },
   ann_test: () => { if (ANN.busy) return; ANN.busy = true; rerender();
@@ -6763,7 +6732,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.67 · 19 Dec 2026';
+const TL_BUILD = 'v14.68 · 19 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
