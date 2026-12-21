@@ -6737,7 +6737,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.72 · 21 Dec 2026';
+const TL_BUILD = 'v14.73 · 21 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -7575,15 +7575,26 @@ function actCols(W, p, d){ const cols = [{ k: 'start', t: 'Start', title: 'First
   if (midAt >= W) cols.push({ k: 'mid', t: 'Mid', title: 'Mid-cycle check' });
   cols.push({ k: 'c360', t: '360', title: '360 review complete' }); return cols; }
 function actTick(p, k, d){
+  if (k === 'mid') return actMidTick(p, d);
   const done = k === 'start' ? !!p.checks.initial : k === 'mid' ? !!p.checks.mid : !!p.c360;
   const ld = !!(d && d.kind === 'ld'), tip = (k === 'start' ? 'First meeting' : k === 'mid' ? 'Mid-cycle check' : '360 review') + (done ? ': done' : ': not yet');
   const ic = done ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : '';
   return k === 'c360' && ld ? `<button class="actc kick${done ? ' ok' : ''}" data-act="act_c360" data-v="${esc(p.nrp)}" data-done="${done ? '' : '1'}" title="${esc(tip)} · click to ${done ? 'untick' : 'tick'}" aria-pressed="${done}">${ic}</button>` : `<span class="actc kick${done ? ' ok' : ''}" title="${esc(tip)}">${ic}</span>`; }
+/* Mid-cycle check cell: done (tick) / did not join (X) / not yet. L&D clicks to go round: not yet → done → did not join → not yet. */
+function actMidTick(p, d){
+  const c = p.checks.mid, st = !c ? '' : c.missed ? 'missed' : 'done', ld = !!(d && d.kind === 'ld');
+  const ic = st === 'done' ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+    : st === 'missed' ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>' : '';
+  const tip = 'Mid-cycle check: ' + (st === 'done' ? 'done' : st === 'missed' ? 'did not join' : 'not yet'), next = st === '' ? 'done' : st === 'done' ? 'missed' : '';
+  const cls = 'actc kick' + (st === 'done' ? ' ok' : st === 'missed' ? ' no' : '');
+  return ld ? `<button class="${cls}" data-act="act_mid" data-v="${esc(p.nrp)}" data-s="${next}" title="${esc(tip)} · click for ${next === 'done' ? 'done' : next === 'missed' ? 'did not join' : 'not yet'}" aria-label="${esc(tip)}">${ic}</button>`
+    : `<span class="${cls}" title="${esc(tip)}">${ic}</span>`; }
 function actCell(w, N, p){ if (!w) return `<span class="actc fut">–</span>`;
   const n = Math.min(w.n, N), cls = w.n >= N ? 'ok' : w.open ? 'now' : w.n ? 'half' : 'miss';
   return `<span class="actc ${cls}" title="Week of ${esc(actDay(w.w))}: ${w.n} reported${w.open && w.n < N ? ', open until Sunday' : ''}">${n}/${N}</span>`; }
 function actWeekRange(w){ const a = parseD(w); if (!a) return w; const b = new Date(a); b.setDate(b.getDate() + 6); return a.getDate() + (a.getMonth() === b.getMonth() ? '' : ' ' + a.toLocaleDateString('en-GB', { month:'short' })) + '–' + b.toLocaleDateString('en-GB', { day:'numeric', month:'short' }); }
 function actMid(p, d){ const m = p.meeting, c = p.checks.mid, due = (p.due || {}).mid;
+  if (c && c.missed) return { k: 'late', t: 'Did not join' };
   if (c) return { k: 'done', t: 'Done ' + actDay(c.at) };
   if (m) return { k: 'set', t: 'Online · ' + actDay(m.date) + ' ' + m.start };
   return { k: due && d.today > due ? 'late' : 'none', t: 'Not scheduled' + (due ? ' · due ' + actDay(due) : '') }; }
@@ -7693,12 +7704,13 @@ function actListHtml(d){
   const behind = ps.filter(p => d.today >= p.start && !p.paused && !p.decision && actWeekN(p, d.week) < N);
   const toReview = ps.reduce((t, p) => t + ((p.report || {}).toReview || 0), 0);
   const ini = ps.filter(p => p.checks.initial).length, iniLate = ps.filter(p => !p.checks.initial && (p.due || {}).initial && d.today > p.due.initial).length;
+  const midDone = ps.filter(p => p.checks.mid && !p.checks.mid.missed).length, midMiss = ps.filter(p => p.checks.mid && p.checks.mid.missed).length;
   const midSet = ps.filter(p => p.meeting || p.checks.mid).length, dec = ps.filter(p => p.decision).length, mdue = ps[0] && ps[0].due ? ps[0].due.mid : '';
   const steps = [
     ['Start', actDay(ps[0] ? ps[0].start : ''), started ? ps.filter(p => d.today >= p.start).length + ' started' : 'not yet', started ? 100 : 0, ''],
     ['Initial check', 'by ' + actDay(ps[0] && ps[0].due ? ps[0].due.initial : '') + ' · assessor', `${ini} of ${ps.length} done${iniLate ? ' · ' + iniLate + ' overdue' : ''}`, ps.length ? Math.round(100 * ini / ps.length) : 0, iniLate ? 'bad' : ''],
     ['Weekly evidence', `at least ${N} a week · ${W} weeks`, `week ${cur} of ${W}`, W ? Math.round(100 * Math.max(0, cur - 1) / W) : 0, ''],
-    ['Mid-cycle check', 'online meeting · by ' + actDay(mdue), `${midSet} of ${ps.length} scheduled`, ps.length ? Math.round(100 * midSet / ps.length) : 0, 'blue'],
+    ['Mid-cycle check', 'online meeting · by ' + actDay(mdue), midDone || midMiss ? `${midDone} of ${ps.length} done${midMiss ? ` · ${midMiss} did not join` : ''}` : `${midSet} of ${ps.length} scheduled`, ps.length ? Math.round(100 * (midDone || midSet) / ps.length) : 0, 'blue'],
     ['360 review', 'from 19 Dec · L&D form', d.today >= '2026-12-19' ? 'open' : 'not due yet', 0, ''],
     ['Cut-off and result', actDay(d.cutoff) + ' · final review, Pass / Not pass', dec ? `${dec} of ${ps.length} decided` : 'not due yet', ps.length ? Math.round(100 * dec / ps.length) : 0, '']];
   const qcell = r => !r.reported ? '<span class="small mut">no reports yet</span>' : `<span class="small actqc">${r.well ? `<span class="actok">${r.well} done well</span>` : ''}${r.improve ? `<span class="actwarn">${r.improve} need improvement</span>` : ''}<span class="mut">${r.toReview ? r.toReview + ' to review' : 'all reviewed'}</span></span>`;
@@ -7804,6 +7816,7 @@ Object.assign(PERF_ACTS, {
   act_save: () => { const p = actCur(), f = actForm(p, ACT.d.week);
     actCall({ action:'update', nrp:p.nrp, items: Object.keys(f.items).filter(k => f.items[k].status || f.items[k].note || f.items[k].link).map(k => Object.assign({ item:k }, f.items[k])) }, () => { delete ACT.form[p.nrp]; toast('Saved. You can change it until Sunday.'); }); },
   act_c360: a => actCall({ action:'c360', nrp:a.dataset.v, done:!!a.dataset.done }),
+  act_mid: a => actCall({ action:'midmark', nrp:a.dataset.v, state:a.dataset.s || '' }),
   focus_tog: a => { const k = a.dataset.v; FOCUS.open[k] = !FOCUS.open[k]; rerender(); },
   focus_reload: () => { PERF.loaded = false; PERF.err = ''; loadPerf(); rerender(); },
   act_stage: a => { const p = actCur(); if (+a.dataset.v !== p.stage) actCall({ action:'stage', nrp:p.nrp, stage:+a.dataset.v }); },
@@ -7973,6 +7986,8 @@ load();
 .t2 .jtrack .journey{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;margin:0}
 .t2 .jt-l{display:inline-block;min-width:52px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .t2 .jt-l small{font-weight:400;text-transform:none;letter-spacing:0}
+.t2 .actc.kick.no{background:var(--red-soft);border-color:var(--red-ink);color:var(--red-ink)}
+.t2 button.actc.kick{cursor:pointer;font:inherit}
 /* FO detail drawer (fod-) */
 .fod-wrap{position:fixed;inset:0;z-index:80;padding:16px;max-width:none;background:rgba(28,40,34,.32);display:flex;align-items:center;justify-content:center}
 .fod-wrap[hidden]{display:none}
