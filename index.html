@@ -6734,7 +6734,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.70 · 21 Dec 2026';
+const TL_BUILD = 'v14.71 · 21 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -6923,8 +6923,14 @@ function perfRole(r){
   return 'tm';
 }
 const ROLE_GROUPS = [['tl', 'Teacher Leader'], ['st', 'Senior Teachers'], ['tm', 'Teachers'], ['ta', 'Teaching Assistants']];
-function jChip(r, l){ const v = Number(l.overall) || 0, c = perfCat(v);
-  return `<button type="button" class="jp ${catClass(c)}" data-act="pf_fo" data-nrp="${esc(r.t.nrp)}" data-k="${esc(foKey(l))}" title="${esc(l.rubric || 'Formal Observation')} · ${esc(fmtD(l.date))} · ${v.toFixed(2)} ${esc(c)}${l.observer ? ' · observed by ' + esc(l.observer) : ''} — press to see the rubric">${v.toFixed(2)}<span>${esc(fmtD(l.date).replace(/ \d{4}$/, ''))}${isAiObs(l.observer) ? ' · AI' : ''}</span></button>`; }
+/* How one observation score reads: PTM is a % (yes/no checklist), everything else 1–4 */
+function obsVal(l){ const raw = String(l.overall == null ? '' : l.overall), n = parseFloat(raw.replace(',', '.')) || 0;
+  const pct = obsKind(l) === 'ptm' || /%/.test(raw) || n > 4;
+  if (!pct) return { v:n, txt:n.toFixed(2), cat:perfCat(n) };
+  const f = n > 1 ? n / 100 : n;
+  return { v:f, txt:Math.round(f * 100) + '%', cat: f >= 0.9 ? 'High Impact' : f >= 0.76 ? 'Proficient' : f >= 0.48 ? 'Developing' : 'Critical', pct:true }; }
+function jChip(r, l){ const o = obsVal(l), v = o.v, c = o.cat;
+  return `<button type="button" class="jp ${catClass(c)}" data-act="pf_fo" data-nrp="${esc(r.t.nrp)}" data-k="${esc(foKey(l))}" title="${esc(l.rubric || 'Formal Observation')} · ${esc(fmtD(l.date))} · ${o.txt} ${esc(c)}${l.observer ? ' · observed by ' + esc(l.observer) : ''} — press to see the rubric">${o.txt}<span>${esc(fmtD(l.date).replace(/ \d{4}$/, ''))}${isAiObs(l.observer) ? ' · AI' : ''}</span></button>`; }
 /* The other score lines under the main journey: Trial and PTM for everyone, and FO (covering a class) for a TA */
 function perfTracks(r, N){
   const main = r.isTa ? 'ta' : 'fo';
@@ -6938,7 +6944,7 @@ function perfJourney(r, opt){
   const joined = r.tal && parseD(r.tal.join), start = joined || parseD(r.t.start);
   if (opt.n) return `<div class="journey j3">${fos.length > N ? `<span class="muted small">+${fos.length - N} earlier</span>` : ''}${chips.join('<i class="jline"></i>') || '<span class="muted small">No FO yet</span>'}</div>`;
   const extra = perfTracks(r, N);
-  return (extra ? `<div class="jtrack jmain"><span class="jt-l">${r.isTa ? 'TA' : 'FO'}</span>` : '') + `<div class="journey">${start ? `<span class="jstep muted" title="${joined ? 'Join date (Talent Density)' : 'Contract start'}">${joined ? 'Joined' : 'Contract from'} ${esc(fmtD(ymd(start)).replace(/^\d+ /, ''))}</span>` : ''}${fos.length > N ? `<span class="muted small">+${fos.length - N} earlier</span>` : ''}${chips.join('<i class="jline"></i>') || `<span class="muted small">${r.isTa ? 'No TA check yet' : 'No FO yet'}</span>`}</div>` + (extra ? '</div>' + extra : '');
+  return `<div class="jtrack jmain"><span class="jt-l">${r.isTa ? 'TA' : 'FO'}</span>` + `<div class="journey">${start ? `<span class="jstep muted" title="${joined ? 'Join date (Talent Density)' : 'Contract start'}">${joined ? 'Joined' : 'Contract from'} ${esc(fmtD(ymd(start)).replace(/^\d+ /, ''))}</span>` : ''}${fos.length > N ? `<span class="muted small">+${fos.length - N} earlier</span>` : ''}${chips.join('<i class="jline"></i>') || `<span class="muted small">${r.isTa ? 'No TA check yet' : 'No FO yet'}</span>`}</div></div>` + extra;
 }
 function perfJoined(r){ const j = r.tal && parseD(r.tal.join), st = j || parseD(r.t.start); return st ? (j ? 'Joined ' : 'Contract from ') + fmtD(ymd(st)).replace(/^\d+ /, '') : ''; }
 /* Center files as small links (L&D view of each center, and the center's own page). Only centers this person may see are in S.leaders. */
@@ -7197,14 +7203,15 @@ function fodRender(){
   const allObs = [].concat(...OBS_TRACKS.map(([k]) => r.tracks[k] || []));
   const l = allObs.find(x => foKey(x) === FOD.k) || r.fos[0]; if (!l) return;
   const list = r.tracks[obsKind(l)] || r.fos, kindName = l.rubric || 'Formal Observation';
-  const v = Number(l.overall) || 0, cat = l.category && !/insufficient/i.test(l.category) ? l.category : perfCat(v), url = /^https?:/.test(l.sheet || '') ? l.sheet : '';
+  const ov = obsVal(l), v = ov.v, cat = !ov.pct && l.category && !/insufficient/i.test(l.category) ? l.category : ov.cat, url = /^https?:/.test(l.sheet || '') ? l.sheet : '';
   const ck = r.t.nrp + '|' + url, D = url ? FOD.cache[ck] : null;
   if (url && !D && FOD.busy !== ck){ FOD.busy = ck;
     api('getFoDetail', r.t.nrp, url).then(t => { FOD.cache[ck] = JSON.parse(t); }).catch(e => { FOD.cache[ck] = { items:[], note:String(e.message || e) }; })
       .then(() => { FOD.busy = ''; if (FOD.nrp === r.t.nrp) fodRender(); }); }
   let asp = (l.asp || []).map((x, i) => x == null ? null : [(l.aspN && l.aspN[i]) || FOD_DOMAINS[i], x]).filter(Boolean);
   if (!asp.length && D && D.aspects) asp = D.aspects.map(a => [a.name, parseFloat(String(a.score).replace(',', '.'))]).filter(a => !isNaN(a[1]));
-  const bar = ([n, x]) => `<div class="fod-dom"><span>${esc(n)}</span><i><b class="${fodTone(x)}" style="width:${Math.max(4, Math.min(100, x / 4 * 100))}%"></b></i><em>${Number(x).toFixed(2)}</em></div>`;
+  const bar = ([n, x]) => { const p = ov.pct && x <= 1, w = p ? x * 100 : x / 4 * 100, tone = p ? (x >= 0.76 ? 'good' : x >= 0.48 ? 'warn' : 'bad') : fodTone(x);
+    return `<div class="fod-dom"><span>${esc(n)}</span><i><b class="${tone}" style="width:${Math.max(4, Math.min(100, w))}%"></b></i><em>${p ? Math.round(x * 100) + '%' : Number(x).toFixed(2)}</em></div>`; };
   const groups = []; (D && D.items || []).forEach(it => { let g = groups[groups.length - 1]; if (!g || g.a !== it.aspect){ g = { a:it.aspect, items:[] }; groups.push(g); } g.items.push(it); });
   const low = (D && D.items || []).filter(it => fodTone(it.score) === 'bad').length;
   const items = !url ? '<p class="muted small">This FO has no sheet linked, so only the domain scores are shown.</p>'
@@ -7213,8 +7220,8 @@ function fodRender(){
     : groups.map(g => `<div class="fod-grp">${g.a ? `<h4>${esc(g.a)}</h4>` : ''}${g.items.map(it => `<div class="fod-it"><div class="fod-ih"><span>${esc(it.item)}</span><span class="xpill ${fodTone(it.score)}">${esc(it.score || '—')}</span></div>${it.ev || it.fb ? `<p>${it.ev ? esc(it.ev) : ''}${it.ev && it.fb ? '<br>' : ''}${it.fb ? `<b>Feedback:</b> ${esc(it.fb)}` : ''}</p>` : ''}</div>`).join('')}</div>`).join('');
   const notes = D && (D.strengths || D.areas || D.actions) ? `<div class="fod-notes">${[['Strengths', D.strengths], ['To improve', D.areas], ['Next steps', D.actions]].filter(x => String(x[1] || '').trim()).map(([h, t]) => `<div><h4>${h}</h4><p>${esc(t)}</p></div>`).join('')}</div>` : '';
   w.innerHTML = `<aside class="fod" role="dialog" aria-modal="true" aria-label="Observation rubric"><header class="fod-hd"><div><span class="muted small">${esc(kindName)} · ${esc(r.t.center || '')}</span><h3>${esc(r.t.name)}</h3></div><button type="button" class="fod-x" data-fodx aria-label="Close">&times;</button></header>
-    <div class="fod-pick">${list.slice(0, 8).reverse().map(x => { const xv = Number(x.overall) || 0; return `<button type="button" class="jp ${catClass(perfCat(xv))}${foKey(x) === foKey(l) ? ' on' : ''}" data-fodk="${esc(foKey(x))}">${xv.toFixed(2)}<span>${esc(fmtD(x.date).replace(/ \d{4}$/, ''))}</span></button>`; }).join('')}</div>
-    <div class="fod-sum"><span class="xpill ${catClass(cat)}">${v.toFixed(2)} · ${esc(cat)}</span><span class="muted small">${esc(fmtD(l.date))}${l.observer ? ' · ' + esc(l.observer) : ''}${isAiObs(l.observer) ? ' · AI observation' : ''}</span></div>
+    <div class="fod-pick">${list.slice(0, 8).reverse().map(x => { const xo = obsVal(x); return `<button type="button" class="jp ${catClass(xo.cat)}${foKey(x) === foKey(l) ? ' on' : ''}" data-fodk="${esc(foKey(x))}">${xo.txt}<span>${esc(fmtD(x.date).replace(/ \d{4}$/, ''))}</span></button>`; }).join('')}</div>
+    <div class="fod-sum"><span class="xpill ${catClass(cat)}">${ov.txt} · ${esc(cat)}</span><span class="muted small">${esc(fmtD(l.date))}${l.observer ? ' · ' + esc(l.observer) : ''}${isAiObs(l.observer) ? ' · AI observation' : ''}</span></div>
     ${asp.length ? `<section><h4 class="fod-h">By domain</h4>${asp.map(bar).join('')}</section>` : ''}
     <section><h4 class="fod-h">Every item${D && D.items.length ? ` <span class="muted">· ${D.items.length} items${low ? ` · <b style="color:var(--bad)">${low} below 3</b>` : ''}</span>` : ''}</h4>${items}</section>
     ${notes}
