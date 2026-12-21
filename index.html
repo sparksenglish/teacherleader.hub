@@ -4848,7 +4848,10 @@ const LD_CHANNELS = [
     points: ['Use it to plan lessons and to check the curriculum standards.', 'It will be under maintenance soon while we make some changes. We will tell you in News flash when it is back.'] },
   { icon: 'mic', logo: 'logos/slsa.png', logoH: 72, name: 'Sparks Leadership & Speech Academy (SLSA)', who: 'Teacher Leaders · SLSA teachers', tag: 'SLSA program & demo teaching', url: 'https://s.id/SLSALMS', btn: 'Open SLSA LMS', url2: 'https://s.id/DemoTeachingSLSA', btn2: 'Book demo teaching',
     lead: 'Everything about SLSA: the program, the readiness track and what each teacher needs to get certified.',
-    points: ['Read the details of SLSA before you assign a teacher to it.', 'Book a demo teaching session for your teacher with the booking link.'] }];
+    points: ['Read the details of SLSA before you assign a teacher to it.', 'Book a demo teaching session for your teacher with the booking link.'] },
+  { icon: 'book', logo: 'logos/sepa.png', logoH: 64, name: 'SEPA Bootcamp', who: 'Teachers · Teaching Assistants · their Teacher Leader', tag: 'English proficiency · self-learning', url: 'https://sepabootcamp.pages.dev/#b2', btn: 'Open SEPA Bootcamp',
+    lead: 'Sparks English Proficiency Acceleration: the learning channel for teachers and Teaching Assistants whose English proficiency needs to improve. It is self-learning: they work through it on their own.',
+    points: ['Send a teacher or TA here when their English needs work, for example grammar errors you notice in class or in their FO.', 'Set them a cut-off date to finish it.', 'Until the cut-off, keep checking the quality of their teaching, especially grammar errors while they teach.'] }];
 const LD_ICONS = {
   library: '<path d="M6 8v28M12 8v28M18 12v24"/><path d="M24.5 13.5l6.5-1.8 6.6 23.8-6.5 1.8z"/><path d="M4 36h36"/>',
   flag: '<path d="M10 40V6"/><path d="M10 8h20l-4 6 4 6H10"/><circle cx="32" cy="34" r="2.5"/><path d="M13 34h8M25 34h4"/>',
@@ -6734,7 +6737,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.71 · 21 Dec 2026';
+const TL_BUILD = 'v14.72 · 21 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
