@@ -6734,7 +6734,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.69 · 19 Dec 2026';
+const TL_BUILD = 'v14.70 · 21 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -6776,35 +6776,57 @@ function pipRec(r){
 }
 const REC_ORDER = ['pip', 'confirm', 'renewal', 'watch'];
 const REC_TONE = { pip:'bad', confirm:'warn', renewal:'warn', watch:'mute' };
+/* What an observation row is: fo (Formal Observation, incl. SLSA), ta (Teaching Assistant rubric), trial (Trial / MPT / SLSA Trial), ptm (PTM observation), rp (role play), other */
+function obsKind(l){ const r = String(l.rubric || '');
+  if (/^role play/i.test(r)) return 'rp';
+  if (/trial|mpt/i.test(r)) return 'trial';
+  if (/parent teacher meeting|\bptm\b/i.test(r)) return 'ptm';
+  if (/teaching assistant/i.test(r)) return 'ta';
+  if (/checklist/i.test(r)) return 'other';
+  return 'fo'; }
+const OBS_TRACKS = [['fo', 'FO'], ['ta', 'TA'], ['trial', 'Trial'], ['ptm', 'PTM']];
 function perfCat(v){ return v == null ? 'Not observed' : v >= 3.4 ? 'High Impact' : v >= 3.0 ? 'Proficient' : 'Developing'; }
 const PERF_CATS = ['Developing', 'Proficient', 'High Impact', 'Not observed'];
 function perfRows(){
   const t0 = today(), byT = {}, seen = {}, key = n => String(n || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  PERF.log.forEach(l => { const k = key(l.nrp); (byT[k] = byT[k] || []).push(l); if (!/trial|role play|parent teacher meeting|checklist/i.test(l.rubric || '')) seen[k + '|' + String(l.date).slice(0, 10)] = 1; });
+  PERF.log.forEach(l => { const k = key(l.nrp); (byT[k] = byT[k] || []).push(l); if (obsKind(l) === 'fo') seen[k + '|' + String(l.date).slice(0, 10)] = 1; });
   PERF.history.forEach(l => { const k = key(l.nrp), d = k + '|' + String(l.date).slice(0, 10), d2 = d + '|' + (Number(l.overall) || 0).toFixed(2); if (seen[d] || seen[d2]) return; seen[d2] = 1; (byT[k] = byT[k] || []).push(l); });
   return PERF.teachers.map(t => {
     const all = (byT[key(t.nrp)] || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
-    const fos = all.filter(l => !/trial|role play|parent teacher meeting|checklist/i.test(l.rubric || ''));
-    const scored = fos.filter(l => Number(l.overall) > 0);   // a row with a blank or non-numeric Overall is not a score
+    const isTa = staffType(t) === 'ta', has = l => Number(l.overall) > 0;   // a row with a blank or non-numeric Overall is not a score
+    const tracks = { fo: all.filter(l => obsKind(l) === 'fo' && has(l)), ta: all.filter(l => obsKind(l) === 'ta' && has(l)),
+      trial: all.filter(l => obsKind(l) === 'trial' && has(l)), ptm: all.filter(l => obsKind(l) === 'ptm' && has(l)) };
+    // Teachers are scored on FO; Teaching Assistants only on the TA rubric (an FO while covering a class shows, but does not count)
+    const fos = all.filter(l => obsKind(l) === (isTa ? 'ta' : 'fo'));
+    const scored = isTa ? tracks.ta : tracks.fo;
     const last = scored[0], prev = scored[1];
     const score = last ? Number(last.overall) : null;
     const start = parseD(t.start), end = parseD(t.end);
-    let due, why;
-    if (start && daysBetween(start, t0) <= 45 && !fos.length){ due = addDays(start, 30); why = '1-month cut-off'; }
-    else if (!last){ due = t0; why = 'Never observed'; }
-    else { const cad = score >= 3.4 ? 30 : 14; due = addDays(parseD(last.date) || t0, cad); why = cad === 30 ? 'Monthly' : 'Every 2 weeks'; }
-    const left = daysBetween(t0, due);
+    let due, why, left, taCheck = '';
+    if (isTa){   // TAs: one TA observation before each contract renewal — nothing is due until the contract is 60 days from ending
+      const toEnd = end ? daysBetween(t0, end) : null, doneFor = end && scored.some(l => { const d = parseD(l.date); return d && daysBetween(d, end) <= 120; });
+      if (!end){ due = addDays(t0, 365); why = 'TA check at contract renewal'; left = 9999; taCheck = 'later'; }
+      else if (doneFor){ due = end; why = 'TA check done for this renewal'; left = 9999; taCheck = 'done'; }
+      else if (toEnd <= 60){ due = addDays(end, -14); why = 'TA check before renewal · contract ends ' + fmtD(ymd(end)); left = daysBetween(t0, due); taCheck = 'due'; }
+      else { due = addDays(end, -60); why = 'TA check before renewal · contract ends ' + fmtD(ymd(end)); left = 9999; taCheck = 'later'; }
+    } else {
+      if (start && daysBetween(start, t0) <= 45 && !fos.length){ due = addDays(start, 30); why = '1-month cut-off'; }
+      else if (!last){ due = t0; why = 'Never observed'; }
+      else { const cad = score >= 3.4 ? 30 : 14; due = addDays(parseD(last.date) || t0, cad); why = cad === 30 ? 'Monthly' : 'Every 2 weeks'; }
+      left = daysBetween(t0, due);
+    }
     const rp = RP_KEYS.map(k => all.filter(l => String(l.rubric).indexOf(RUBRICS[k].name) === 0)[0] || null);
     const pip = PERF.pips.filter(p => p.nrp === t.nrp).sort((a, b) => String(b.created).localeCompare(String(a.created)))[0] || null;
     const recent = scored.filter(l => { const d = parseD(l.date); return d && daysBetween(d, t0) <= 30; }).length;
     const tal = PERF.talent[key(t.nrp)] || null;
-    return { t, tal, type: staffType(t), pt: isPartTime(t), fos: scored, allRows: fos, last, prev, score, cat: perfCat(score), delta: last && prev ? (Number(last.overall) || 0) - (Number(prev.overall) || 0) : null, count: fos.length, recent,
+    return { t, tal, type: staffType(t), isTa, taCheck, unobs: !isTa && score == null, tracks, pt: isPartTime(t), fos: scored, allRows: fos, last, prev, score, cat: perfCat(score), delta: last && prev ? (Number(last.overall) || 0) - (Number(prev.overall) || 0) : null, count: fos.length, recent,
       noScore: fos.length - scored.length,
       due, why, left, overdue: left < 0, rp, rpReady: rp.every(x => x && /^Ready/.test(x.category)), pip, onPip: !!(pip && /^(Draft|Open|Active)$/.test(pip.status)),
       renewal: end ? daysBetween(t0, end) : null, notSent: fos.filter(l => l.src !== 'history' && !l.sent).length, notTracker: fos.filter(l => l.src !== 'history' && !l.tracker).length };
   }).map(r => Object.assign(r, { rec: pipRec(r) }));
 }
 function perfMix(rows, wide){
+  rows = rows.filter(r => !r.isTa || r.score != null);   // a TA with no TA check yet is not "not observed" — they are checked at renewal
   const n = rows.length || 1, cnt = PERF_CATS.map(c => rows.filter(r => r.cat === c).length);
   return `<div class="pmix ${wide ? 'wide' : ''}" role="img" aria-label="${PERF_CATS.map((c, i) => c + ' ' + cnt[i]).join(', ')}">${PERF_CATS.map((c, i) => cnt[i] ? `<span class="pm-${i}" style="flex:${cnt[i]}" title="${esc(c)}: ${cnt[i]} of ${rows.length} (${Math.round(cnt[i] / n * 100)}%)"></span>` : '').join('')}</div><div class="muted" style="font-size:11px;margin-top:3px">${cnt[0]} Dev · ${cnt[1]} Prof · ${cnt[2]} HI${cnt[3] ? ' · ' + cnt[3] + ' not observed' : ''}</div>`;
 }
@@ -6826,20 +6848,20 @@ function vPerf(){
       return `<button class="xcard hc ${PERF.type === k ? 'on' : ''}" data-act="pf_type" data-v="${k}"><span class="v">${g.length}</span><span class="l">${esc(l)}</span><span class="muted small">${k === 'ft' ? (sen ? sen + ' senior' : '&nbsp;') : k === 'ta' || k === 'ni' ? (g.length ? (g.length - ptn) + ' full time · ' + ptn + ' part time' : '&nbsp;') : k === 'pt' ? 'teachers on part-time contracts' : '&nbsp;'}</span></button>`; }).join('')}
       <div class="xcard hc total"><span class="v">${inCenter.length}</span><span class="l">Total staff</span><span class="muted small">${inCenter.filter(r => r.type === 'ft' || r.type === 'pt' || r.type === 'ni').length} teachers · ${inCenter.filter(r => r.type === 'ta').length} TA · ${inCenter.filter(r => r.type === 'tl').length} TL</span></div></div>
     <div class="xrow"><span class="small muted">Show in the numbers below:</span><div class="pipopts">${[['teach', 'All teachers'], ['ft', 'Full-time'], ['pt', 'Part-time'], ['ni', 'Native / International'], ['ta', 'Teaching Assistants'], ['tl', 'Teacher Leaders'], ['all', 'Everyone']].map(([v, l]) => `<button data-act="pf_type" data-v="${v}" aria-pressed="${PERF.type === v}">${l}</button>`).join('')}</div></div></section>`;
-  const obs = scope.filter(r => r.score != null), avg = obs.length ? obs.reduce((s, r) => s + r.score, 0) / obs.length : null;
+  const obs = scope.filter(r => r.score != null && !r.isTa), avg = obs.length ? obs.reduce((s, r) => s + r.score, 0) / obs.length : null;   // FO numbers: teachers only (TAs have their own rubric)
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
-  const k = { hi: scope.filter(r => r.cat === 'High Impact').length, dev: scope.filter(r => r.cat === 'Developing').length, none: scope.filter(r => r.cat === 'Not observed').length,
-    over: scope.filter(r => r.overdue).length, pip: scope.filter(r => r.onPip).length, rp: scope.filter(r => r.rpReady).length, ren: scope.filter(r => r.renewal != null && r.renewal >= 0 && r.renewal <= 75).length };
+  const k = { hi: obs.filter(r => r.cat === 'High Impact').length, dev: obs.filter(r => r.cat === 'Developing').length, none: scope.filter(r => r.unobs).length, taDue: scope.filter(r => r.taCheck === 'due').length,
+    over: scope.filter(r => r.overdue && !r.isTa).length, pip: scope.filter(r => r.onPip).length, rp: scope.filter(r => r.rpReady).length, ren: scope.filter(r => r.renewal != null && r.renewal >= 0 && r.renewal <= 75).length };
   // per center
   const cRows = centers.map(c => { const rs = rows.filter(r => r.t.center === c), o = rs.filter(r => r.score != null), allc = everyone.filter(r => r.t.center === c);
-    return { c, rs, n: rs.length, mix: STAFF_TYPES.map(([k]) => allc.filter(r => r.type === k).length), avg: o.length ? o.reduce((s, r) => s + r.score, 0) / o.length : null, none: rs.filter(r => r.score == null).length, dev: rs.filter(r => r.cat === 'Developing').length,
+    return { c, rs, n: rs.length, mix: STAFF_TYPES.map(([k]) => allc.filter(r => r.type === k).length), avg: o.length ? o.reduce((s, r) => s + r.score, 0) / o.length : null, none: rs.filter(r => r.unobs).length, dev: rs.filter(r => r.cat === 'Developing').length,
       over: rs.filter(r => r.overdue).length, recent: rs.reduce((s, r) => s + r.recent, 0), notSent: rs.reduce((s, r) => s + r.notSent, 0), notTracker: rs.reduce((s, r) => s + r.notTracker, 0),
       up: rs.filter(r => r.delta != null && r.delta >= 0.25).length, down: rs.filter(r => r.delta != null && r.delta <= -0.25).length,
       rp: rs.filter(r => r.rpReady).length, pip: rs.filter(r => r.onPip).length, ren: rs.filter(r => r.renewal != null && r.renewal >= 0 && r.renewal <= 75).length }; })
     .sort((a, b) => (a.avg == null) - (b.avg == null) || (a.avg || 0) - (b.avg || 0));
   // teachers
   const q = PERF.q.trim().toLowerCase();
-  const SHOW = { all: () => true, dev: r => r.cat === 'Developing', none: r => r.score == null, over: r => r.overdue, down: r => r.delta != null && r.delta <= -0.25, pip: r => r.onPip, ren: r => r.renewal != null && r.renewal >= 0 && r.renewal <= 75, rp: r => !r.rpReady, rec: r => r.rec && r.rec.lvl !== 'watch' };
+  const SHOW = { all: () => true, dev: r => r.cat === 'Developing', none: r => r.unobs, over: r => r.overdue, down: r => r.delta != null && r.delta <= -0.25, pip: r => r.onPip, ren: r => r.renewal != null && r.renewal >= 0 && r.renewal <= 75, rp: r => !r.rpReady, rec: r => r.rec && r.rec.lvl !== 'watch' };
   const tl = scope.filter(SHOW[PERF.show] || SHOW.all).filter(r => !q || (r.t.name + ' ' + r.t.nrp + ' ' + r.t.center + ' ' + (r.t.position || '')).toLowerCase().includes(q))
     .sort(PERF.sort === 'score' ? (a, b) => (a.score == null ? 9 : a.score) - (b.score == null ? 9 : b.score) : PERF.sort === 'due' ? (a, b) => a.left - b.left : (a, b) => String(a.t.center).localeCompare(String(b.t.center)) || a.t.name.localeCompare(b.t.name));
   const rpPill = (x, k) => `<span class="rpdot ${x ? catClass(x.category) : 'none'}" title="${esc(RUBRICS[k].short)}: ${x ? esc(x.category) + ' · ' + esc(fmtD(x.date)) : 'not done'}">${{ RP_T2T1: 'T1', RP_T2T2: 'T2', RP_PTM: 'PTM', RP_GRAD: 'Gr' }[k]}</span>`;
@@ -6861,7 +6883,7 @@ function vPerf(){
     <div class="xcard xkpi"><span class="v">${scope.length}</span><span class="l">${PERF.type === 'teach' ? 'Teachers' : 'People'}${PERF.center ? ' in ' + esc(PERF.center) : ''} in these numbers</span></div>
     <div class="xcard xkpi"><span class="v">${avg != null ? avg.toFixed(2) : '—'}</span><span class="l">Average latest FO · ${esc(perfCat(avg))}</span></div>
     <div class="xcard xkpi"><span class="v">${pct(k.hi, obs.length)}</span><span class="l">High Impact (of ${obs.length} observed) · ${k.dev} Developing</span></div>
-    <div class="xcard xkpi"><span class="v">${k.none}</span><span class="l">Never observed</span></div>
+    <div class="xcard xkpi"><span class="v">${k.none}</span><span class="l">Teachers never observed${k.taDue ? ` · <b>${k.taDue}</b> TA check${k.taDue === 1 ? '' : 's'} due before renewal` : ''}</span></div>
     <div class="xcard xkpi"><span class="v">${k.over}</span><span class="l">FO overdue (TL compliance)</span></div>
     <div class="xcard xkpi"><span class="v">${k.pip}</span><span class="l">On a PIP · ${scope.filter(r => r.rec && r.rec.lvl === 'pip').length} recommended</span></div>
     <div class="xcard xkpi"><span class="v">${pct(k.rp, scope.length)}</span><span class="l">Ready in all 4 role plays</span></div>
@@ -6901,14 +6923,22 @@ function perfRole(r){
   return 'tm';
 }
 const ROLE_GROUPS = [['tl', 'Teacher Leader'], ['st', 'Senior Teachers'], ['tm', 'Teachers'], ['ta', 'Teaching Assistants']];
+function jChip(r, l){ const v = Number(l.overall) || 0, c = perfCat(v);
+  return `<button type="button" class="jp ${catClass(c)}" data-act="pf_fo" data-nrp="${esc(r.t.nrp)}" data-k="${esc(foKey(l))}" title="${esc(l.rubric || 'Formal Observation')} · ${esc(fmtD(l.date))} · ${v.toFixed(2)} ${esc(c)}${l.observer ? ' · observed by ' + esc(l.observer) : ''} — press to see the rubric">${v.toFixed(2)}<span>${esc(fmtD(l.date).replace(/ \d{4}$/, ''))}${isAiObs(l.observer) ? ' · AI' : ''}</span></button>`; }
+/* The other score lines under the main journey: Trial and PTM for everyone, and FO (covering a class) for a TA */
+function perfTracks(r, N){
+  const main = r.isTa ? 'ta' : 'fo';
+  const lines = OBS_TRACKS.filter(([k]) => k !== main && (r.tracks[k] || []).length).map(([k, lab]) => { const ls = r.tracks[k].slice().reverse();
+    return `<div class="jtrack"><span class="jt-l" title="${esc({ fo: 'Formal Observation (teacher rubric)', ta: 'Teaching Assistant rubric', trial: 'Trial class (English MPT / SLSA)', ptm: 'Parent Teacher Meeting observation' }[k])}">${lab}${k === 'fo' && r.isTa ? ' <small>covering</small>' : ''}</span>${ls.length > N ? `<span class="muted small">+${ls.length - N}</span>` : ''}${ls.slice(-N).map(l => jChip(r, l)).join('<i class="jline"></i>')}</div>`; });
+  return lines.length ? `<div class="jtracks">${lines.join('')}</div>` : ''; }
 function perfJourney(r, opt){
   opt = opt || {}; const N = opt.n || 6;
   const fos = r.fos.slice().reverse();   // oldest → newest
-  const chips = fos.slice(-N).map(l => { const v = Number(l.overall) || 0, c = perfCat(v);
-    return `<button type="button" class="jp ${catClass(c)}" data-act="pf_fo" data-nrp="${esc(r.t.nrp)}" data-k="${esc(foKey(l))}" title="${esc(fmtD(l.date))} · ${v.toFixed(2)} ${esc(c)}${l.observer ? ' · observed by ' + esc(l.observer) : ''} — press to see the rubric">${v.toFixed(2)}<span>${esc(fmtD(l.date).replace(/ \d{4}$/, ''))}${isAiObs(l.observer) ? ' · AI' : ''}</span></button>`; });
+  const chips = fos.slice(-N).map(l => jChip(r, l));
   const joined = r.tal && parseD(r.tal.join), start = joined || parseD(r.t.start);
   if (opt.n) return `<div class="journey j3">${fos.length > N ? `<span class="muted small">+${fos.length - N} earlier</span>` : ''}${chips.join('<i class="jline"></i>') || '<span class="muted small">No FO yet</span>'}</div>`;
-  return `<div class="journey">${start ? `<span class="jstep muted" title="${joined ? 'Join date (Talent Density)' : 'Contract start'}">${joined ? 'Joined' : 'Contract from'} ${esc(fmtD(ymd(start)).replace(/^\d+ /, ''))}</span>` : ''}${fos.length > N ? `<span class="muted small">+${fos.length - N} earlier</span>` : ''}${chips.join('<i class="jline"></i>') || '<span class="muted small">No FO yet</span>'}</div>`;
+  const extra = perfTracks(r, N);
+  return (extra ? `<div class="jtrack jmain"><span class="jt-l">${r.isTa ? 'TA' : 'FO'}</span>` : '') + `<div class="journey">${start ? `<span class="jstep muted" title="${joined ? 'Join date (Talent Density)' : 'Contract start'}">${joined ? 'Joined' : 'Contract from'} ${esc(fmtD(ymd(start)).replace(/^\d+ /, ''))}</span>` : ''}${fos.length > N ? `<span class="muted small">+${fos.length - N} earlier</span>` : ''}${chips.join('<i class="jline"></i>') || `<span class="muted small">${r.isTa ? 'No TA check yet' : 'No FO yet'}</span>`}</div>` + (extra ? '</div>' + extra : '');
 }
 function perfJoined(r){ const j = r.tal && parseD(r.tal.join), st = j || parseD(r.t.start); return st ? (j ? 'Joined ' : 'Contract from ') + fmtD(ymd(st)).replace(/^\d+ /, '') : ''; }
 /* Center files as small links (L&D view of each center, and the center's own page). Only centers this person may see are in S.leaders. */
@@ -6939,8 +6969,9 @@ function perfPersonRow(r){
   return `<div class="tprow" data-nrp="${esc(r.t.nrp)}">
     <div class="pwho">${esc(r.t.name)} <span class="stype">${STAFF_SHORT[r.type]}${(r.type === 'ta' || r.type === 'ni') && r.pt ? ' · PT' : ''}</span><div class="muted small">${esc(r.t.position || '')} · ${esc(r.t.nrp)}</div>
       ${r.tal && (r.tal.ret || r.tal.conv || r.tal.tier) ? `<div class="muted small">${[r.tal.ret ? 'Retention ' + esc(r.tal.ret) : '', r.tal.conv ? 'Conversion ' + esc(r.tal.conv) : '', r.tal.tier ? 'Tier ' + esc(r.tal.tier) : ''].filter(Boolean).join(' · ')}</div>` : ''}</div>
-    <div class="pnow">${r.last && r.score != null ? `<button type="button" class="xpill fod-now ${catClass(r.cat)}" data-act="pf_fo" data-nrp="${esc(r.t.nrp)}" data-k="${esc(foKey(r.last))}" title="See the rubric of this FO">${r.score.toFixed(2)} · ${esc(r.cat)}</button>${r.delta != null && Math.abs(r.delta) >= 0.25 ? ` <span class="small" style="${r.delta < 0 ? 'color:var(--red-ink);font-weight:700' : ''}">${r.delta > 0 ? '▲ +' : '▼ '}${r.delta.toFixed(2)}</span>` : ''}` : '<span class="xpill">Not observed</span>'}
-      <div class="muted small">${r.left < 0 ? `<b style="color:var(--red-ink)">FO overdue ${-r.left}d</b>` : 'Next FO ' + esc(fmtD(ymd(r.due)))}</div></div>
+    <div class="pnow">${r.last && r.score != null ? `<button type="button" class="xpill fod-now ${catClass(r.cat)}" data-act="pf_fo" data-nrp="${esc(r.t.nrp)}" data-k="${esc(foKey(r.last))}" title="See the rubric of this FO">${r.score.toFixed(2)} · ${esc(r.cat)}</button>${r.delta != null && Math.abs(r.delta) >= 0.25 ? ` <span class="small" style="${r.delta < 0 ? 'color:var(--red-ink);font-weight:700' : ''}">${r.delta > 0 ? '▲ +' : '▼ '}${r.delta.toFixed(2)}</span>` : ''}` : r.isTa ? '<span class="xpill">No TA check yet</span>' : '<span class="xpill">Not observed</span>'}${r.isTa && r.score != null ? '<div class="muted small">TA rubric</div>' : ''}
+      <div class="muted small">${r.isTa ? (r.taCheck === 'due' ? (r.left < 0 ? `<b style="color:var(--red-ink)">TA check overdue ${-r.left}d</b>` : `<b>TA check by ${esc(fmtD(ymd(r.due)))}</b>`) + `<br>before renewal · contract ends ${esc(fmtD(r.t.end))}` : esc(r.why))
+        : r.left < 0 ? `<b style="color:var(--red-ink)">FO overdue ${-r.left}d</b>` : 'Next FO ' + esc(fmtD(ymd(r.due)))}</div></div>
     <div class="pjour">${perfJourney(r)}</div>
     <div class="pmore">${r.rp.map((x, i) => `<span class="rpdot ${x ? catClass(x.category) : 'none'}" title="${esc(RUBRICS[RP_KEYS[i]].short)}: ${x ? esc(x.category) : 'not done'}">${{ RP_T2T1: 'T1', RP_T2T2: 'T2', RP_PTM: 'PTM', RP_GRAD: 'Gr' }[RP_KEYS[i]]}</span>`).join('')}
       ${pipTxt ? `<div><span class="nhpill ${r.onPip ? 'warn' : 'mute'}">${esc(pipTxt)}</span></div>` : ''}${r.rec ? `<div><span class="nhpill ${REC_TONE[r.rec.lvl]}" title="${esc(r.rec.why)}">${esc(r.rec.label)}</span></div>` : ''}${ren ? `<div><span class="xpill y">Contract ends ${esc(fmtD(r.t.end))}</span></div>` : ''}</div></div>`;
@@ -6952,12 +6983,12 @@ function perfTeamsHtml(everyone, centers, cRows){
   return `<section class="xstack"><div class="xrow xbetween"><h2>Centers &amp; teams</h2><div class="xrow"><button class="xbtn sm ghost" data-act="pf_openall">Open all</button><button class="xbtn sm ghost" data-act="pf_closeall">Close all</button></div></div>
     <p class="muted small">Press a center to see its Teacher Leader, Senior Teachers and every member by name: their latest FO, the journey of their FO scores (oldest → newest, press a score to see its rubric, item by item), role plays, PIP and contract. Everyone in the center is listed, whatever group is chosen above.</p>
     ${list.map(c => { const team = everyone.filter(r => r.t.center === c && (!q || (r.t.name + ' ' + r.t.nrp).toLowerCase().includes(q)));
-      const tls = team.filter(r => r.type === 'tl'), obs = team.filter(r => r.score != null && r.type !== 'tl'), avg = obs.length ? obs.reduce((a, r) => a + r.score, 0) / obs.length : null;
-      const over = team.filter(r => r.overdue && r.type !== 'tl').length, pip = team.filter(r => r.onPip).length, dev = team.filter(r => r.cat === 'Developing').length, none = team.filter(r => r.score == null && r.type !== 'tl').length;
+      const tls = team.filter(r => r.type === 'tl'), obs = team.filter(r => r.score != null && r.type !== 'tl' && !r.isTa), avg = obs.length ? obs.reduce((a, r) => a + r.score, 0) / obs.length : null;
+      const over = team.filter(r => r.overdue && r.type !== 'tl' && !r.isTa).length, pip = team.filter(r => r.onPip).length, dev = team.filter(r => r.cat === 'Developing').length, none = team.filter(r => r.unobs && r.type !== 'tl').length;
       const open = PERF.open[c] || (PERF.center === c);
       return `<details class="ctr" data-ctr="${esc(c)}" ${open ? 'open' : ''}><summary>
         <span class="cname">${esc(c)}</span><span class="muted small">${tls.length ? 'TL ' + tls.map(r => esc(r.t.name)).join(', ') : 'TL -'} · ${team.length} people</span>
-        <span class="cflags">${team.filter(r => r.rec && r.rec.lvl === 'pip').length ? `<span class="xpill bad">${team.filter(r => r.rec && r.rec.lvl === 'pip').length} PIP recommended</span>` : ''}${avg != null ? `<span class="xpill ${catClass(perfCat(avg))}">avg ${avg.toFixed(2)}</span>` : ''}${dev ? `<span class="xpill bad">${dev} Developing</span>` : ''}${none ? `<span class="xpill">${none} not observed</span>` : ''}${over ? `<span class="xpill bad">${over} FO overdue</span>` : ''}${pip ? `<span class="xpill warn">${pip} on PIP</span>` : ''}</span></summary>
+        <span class="cflags">${team.filter(r => r.rec && r.rec.lvl === 'pip').length ? `<span class="xpill bad">${team.filter(r => r.rec && r.rec.lvl === 'pip').length} PIP recommended</span>` : ''}${avg != null ? `<span class="xpill ${catClass(perfCat(avg))}">avg ${avg.toFixed(2)}</span>` : ''}${dev ? `<span class="xpill bad">${dev} Developing</span>` : ''}${none ? `<span class="xpill">${none} not observed</span>` : ''}${team.filter(r => r.taCheck === 'due').length ? `<span class="xpill y">${team.filter(r => r.taCheck === 'due').length} TA check${team.filter(r => r.taCheck === 'due').length === 1 ? '' : 's'} due</span>` : ''}${over ? `<span class="xpill bad">${over} FO overdue</span>` : ''}${pip ? `<span class="xpill warn">${pip} on PIP</span>` : ''}</span></summary>
         ${open ? ROLE_GROUPS.map(([g, label]) => { const ppl = team.filter(r => perfRole(r) === g).sort((a, b) => (a.score == null ? 9 : a.score) - (b.score == null ? 9 : b.score) || a.t.name.localeCompare(b.t.name));
           if (!ppl.length) return g === 'st' ? `<div class="tgroup"><h4>Senior Teachers</h4><p class="muted small">No Senior Teacher in this center.</p></div>` : '';
           return `<div class="tgroup tg-${g}"><h4>${label} <span class="muted">(${ppl.length})</span></h4>${ppl.map(perfPersonRow).join('')}</div>`; }).join('') : ''}
@@ -6969,7 +7000,7 @@ function perfCenterRisk(c, everyone){
   const by = l => staff.filter(r => r.rec && r.rec.lvl === l);
   const pip = by('pip'), conf = by('confirm'), ren = by('renewal'), watch = by('watch');
   const obs = staff.filter(r => r.score != null), avg = obs.length ? obs.reduce((a, r) => a + r.score, 0) / obs.length : null;
-  const none = staff.filter(r => r.score == null), over = staff.filter(r => r.overdue), onPip = staff.filter(r => r.onPip);
+  const none = staff.filter(r => r.unobs), over = staff.filter(r => r.overdue), onPip = staff.filter(r => r.onPip);
   const dev = obs.filter(r => r.cat === 'Developing'), drop = obs.filter(r => r.delta != null && r.delta <= -0.25);
   const tls = team.filter(r => r.type === 'tl'), sts = staff.filter(r => /SENIOR/i.test(r.t.position || ''));
   const noneShare = staff.length ? none.length / staff.length : 0;
@@ -6999,7 +7030,7 @@ const SEGS = [['pip', 'PIP (recommended or running)'], ['check', 'Needs a check 
 function perfSegs(x){
   const st = x.staff, has = (r, l) => r.rec && r.rec.lvl === l;
   return { pip: st.filter(r => has(r, 'pip') || r.onPip), check: st.filter(r => !r.onPip && (has(r, 'confirm') || has(r, 'renewal'))), watch: st.filter(r => !r.onPip && has(r, 'watch')),
-    ok: st.filter(r => !r.rec && !r.onPip && r.score != null), none: st.filter(r => !r.rec && !r.onPip && r.score == null) };
+    ok: st.filter(r => !r.rec && !r.onPip && r.score != null), none: st.filter(r => !r.rec && !r.onPip && r.unobs) };
 }
 /* L&D only: the 3 centers that need L&D's time most, why, and the one move that fits. Same risk score as "Where to focus". */
 function perfLdMove(x){ const st = x.staff.length || 1, noneShare = x.none.length / st;
@@ -7163,13 +7194,15 @@ function fodClose(){ const w = document.getElementById('fodWrap'); if (w){ w.hid
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('fod-on')) fodClose(); });
 function fodRender(){
   const w = document.getElementById('fodWrap'), r = fodRow(); if (!w || !r) return;
-  const list = r.fos, l = list.find(x => foKey(x) === FOD.k) || list[0]; if (!l) return;
+  const allObs = [].concat(...OBS_TRACKS.map(([k]) => r.tracks[k] || []));
+  const l = allObs.find(x => foKey(x) === FOD.k) || r.fos[0]; if (!l) return;
+  const list = r.tracks[obsKind(l)] || r.fos, kindName = l.rubric || 'Formal Observation';
   const v = Number(l.overall) || 0, cat = l.category && !/insufficient/i.test(l.category) ? l.category : perfCat(v), url = /^https?:/.test(l.sheet || '') ? l.sheet : '';
   const ck = r.t.nrp + '|' + url, D = url ? FOD.cache[ck] : null;
   if (url && !D && FOD.busy !== ck){ FOD.busy = ck;
     api('getFoDetail', r.t.nrp, url).then(t => { FOD.cache[ck] = JSON.parse(t); }).catch(e => { FOD.cache[ck] = { items:[], note:String(e.message || e) }; })
       .then(() => { FOD.busy = ''; if (FOD.nrp === r.t.nrp) fodRender(); }); }
-  let asp = (l.asp || []).map((x, i) => x == null ? null : [FOD_DOMAINS[i], x]).filter(Boolean);
+  let asp = (l.asp || []).map((x, i) => x == null ? null : [(l.aspN && l.aspN[i]) || FOD_DOMAINS[i], x]).filter(Boolean);
   if (!asp.length && D && D.aspects) asp = D.aspects.map(a => [a.name, parseFloat(String(a.score).replace(',', '.'))]).filter(a => !isNaN(a[1]));
   const bar = ([n, x]) => `<div class="fod-dom"><span>${esc(n)}</span><i><b class="${fodTone(x)}" style="width:${Math.max(4, Math.min(100, x / 4 * 100))}%"></b></i><em>${Number(x).toFixed(2)}</em></div>`;
   const groups = []; (D && D.items || []).forEach(it => { let g = groups[groups.length - 1]; if (!g || g.a !== it.aspect){ g = { a:it.aspect, items:[] }; groups.push(g); } g.items.push(it); });
@@ -7179,7 +7212,7 @@ function fodRender(){
     : !D.items.length ? `<p class="muted small">${esc(D.note || 'No item scores in this sheet.')}</p>`
     : groups.map(g => `<div class="fod-grp">${g.a ? `<h4>${esc(g.a)}</h4>` : ''}${g.items.map(it => `<div class="fod-it"><div class="fod-ih"><span>${esc(it.item)}</span><span class="xpill ${fodTone(it.score)}">${esc(it.score || '—')}</span></div>${it.ev || it.fb ? `<p>${it.ev ? esc(it.ev) : ''}${it.ev && it.fb ? '<br>' : ''}${it.fb ? `<b>Feedback:</b> ${esc(it.fb)}` : ''}</p>` : ''}</div>`).join('')}</div>`).join('');
   const notes = D && (D.strengths || D.areas || D.actions) ? `<div class="fod-notes">${[['Strengths', D.strengths], ['To improve', D.areas], ['Next steps', D.actions]].filter(x => String(x[1] || '').trim()).map(([h, t]) => `<div><h4>${h}</h4><p>${esc(t)}</p></div>`).join('')}</div>` : '';
-  w.innerHTML = `<aside class="fod" role="dialog" aria-modal="true" aria-label="FO rubric"><header class="fod-hd"><div><span class="muted small">Formal Observation · ${esc(r.t.center || '')}</span><h3>${esc(r.t.name)}</h3></div><button type="button" class="fod-x" data-fodx aria-label="Close">&times;</button></header>
+  w.innerHTML = `<aside class="fod" role="dialog" aria-modal="true" aria-label="Observation rubric"><header class="fod-hd"><div><span class="muted small">${esc(kindName)} · ${esc(r.t.center || '')}</span><h3>${esc(r.t.name)}</h3></div><button type="button" class="fod-x" data-fodx aria-label="Close">&times;</button></header>
     <div class="fod-pick">${list.slice(0, 8).reverse().map(x => { const xv = Number(x.overall) || 0; return `<button type="button" class="jp ${catClass(perfCat(xv))}${foKey(x) === foKey(l) ? ' on' : ''}" data-fodk="${esc(foKey(x))}">${xv.toFixed(2)}<span>${esc(fmtD(x.date).replace(/ \d{4}$/, ''))}</span></button>`; }).join('')}</div>
     <div class="fod-sum"><span class="xpill ${catClass(cat)}">${v.toFixed(2)} · ${esc(cat)}</span><span class="muted small">${esc(fmtD(l.date))}${l.observer ? ' · ' + esc(l.observer) : ''}${isAiObs(l.observer) ? ' · AI observation' : ''}</span></div>
     ${asp.length ? `<section><h4 class="fod-h">By domain</h4>${asp.map(bar).join('')}</section>` : ''}
@@ -7925,6 +7958,11 @@ load();
 .nb-ann .an-btns{margin:2px 0 12px;display:flex;flex-wrap:wrap;gap:8px}
 .nb-ann .an-cta{display:inline-block;background:var(--green);color:var(--on-green);border-radius:10px;padding:9px 18px;font-weight:500;text-decoration:none}
 .nb-ann a:not(.an-cta){color:var(--green-ink)}
+.t2 .jtracks{display:grid;gap:6px;margin-top:6px}
+.t2 .jtrack{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.t2 .jtrack .journey{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;margin:0}
+.t2 .jt-l{display:inline-block;min-width:52px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.t2 .jt-l small{font-weight:400;text-transform:none;letter-spacing:0}
 /* FO detail drawer (fod-) */
 .fod-wrap{position:fixed;inset:0;z-index:80;padding:16px;max-width:none;background:rgba(28,40,34,.32);display:flex;align-items:center;justify-content:center}
 .fod-wrap[hidden]{display:none}
