@@ -3439,6 +3439,24 @@ function startWith(rk, teacher){
   if (!OBS || OBS.step === 'done' || !OBS.notes.length) OBS = newObs(rk || 'FO'); if (teacher) OBS.subject = teacher; touch(); go('observe');
 }
 
+/* Trial class observations are not entered in the Teacher Activity Tracker. English Trial / MPT → the Trial Class Readiness Record form;
+   SLSA Trial → the SLSA Demo Teaching Schedule (the teacher's booking row) + the rubric result in the SLSA LMS. */
+const TRIAL_REC = { form: 'https://forms.gle/wiNyTnwc1Vcs9eZP7',
+  slsaSheet: TLINK(9), slsaLms: 'https://sparksenglish.github.io/slsa.lms/' };
+function trialRecordHtml(subj, aspects, res, entered, sent, cat, ov){
+  const slsa = OBS.rk === 'SLSA_TRIAL', copyRow = ([k, v]) => `<tr><td class="muted" style="width:40%">${esc(k)}</td><td><b class="mono" style="word-break:break-all">${esc(v)}</b></td><td class="n"><button class="xbtn sm ghost" data-act="cp" data-v="${esc(v)}">Copy</button></td></tr>`;
+  const rows = slsa ? [['Assessor', S.user.name], ['Rubric Attached', res.url || ''], ['Score', ov], ['Status', cat || ''], ['Teacher', subj.name], ['Date', OBS.date]]
+    : [['Teacher', subj.name], ['NRP', subj.nrp || '—'], ['Center', subj.center || '—'], ['Date', OBS.date], ['Class ID', OBS.classId || OBS.cls || '—'], ...aspects.map(a => [a.name, a.score]), ['Overall', ov], ['Result', cat || ''], ['Rubric sheet link', res.url || '']];
+  return `<div class="xcard xstack" style="border-color:${entered ? 'var(--green-2)' : 'var(--line)'}" ${sent ? '' : 'aria-disabled="true"'}>
+    <div class="xrow xbetween"><h3>3 · ${slsa ? 'Record the demo teaching result' : 'Submit the Trial Class Readiness Record'}</h3>${entered ? '<span class="xpill good">Done</span>' : '<span class="xpill warn">To do</span>'}</div>
+    <p class="muted small">Trial class results do <b>not</b> go into the Teacher Activity Tracker. ${slsa
+      ? 'Do both: <b>1</b> · in the SLSA Demo Teaching Schedule, open the <b>Bookings</b> tab, find this teacher’s demo slot and fill in Assessor, Rubric Attached, Score, Status and Notes. <b>2</b> · put the rubric result in the SLSA LMS.'
+      : 'Submit the result in the Trial Class Readiness Record form. These are the answers to copy in.'}</p>
+    <div class="xtbl"><table><tbody>${rows.map(copyRow).join('')}</tbody></table></div>
+    <div class="xrow">${slsa ? `<a class="xbtn" href="${TRIAL_REC.slsaSheet}" target="_blank" rel="noopener">Open the Demo Teaching Schedule ↗</a><a class="xbtn" href="${TRIAL_REC.slsaLms}" target="_blank" rel="noopener">Open the SLSA LMS ↗</a>`
+      : `<a class="xbtn" href="${TRIAL_REC.form}" target="_blank" rel="noopener">Open the Readiness Record form ↗</a>`}
+      <button class="xbtn primary" data-act="tracker" data-id="${esc(res.id || '')}" data-trial="1" ${entered || !sent ? 'disabled' : ''}>${entered ? 'Recorded' : slsa ? 'I have recorded both' : 'I have submitted the form'}</button></div></div>`;
+}
 /* ---------- matching logic ---------- */
 const TRIAL_RK = ['MPT', 'SLSA_TRIAL'], BI_RK = ['SLSA', 'SLSA_TRIAL'];
 function isTrial(rk = OBS && OBS.rk){ return TRIAL_RK.includes(rk); }
@@ -4155,7 +4173,8 @@ function vDone(){
           <div class="xrow"><button class="xbtn primary" data-act="sendsheet">Share the sheet and write the e-mail</button><button class="xbtn ghost" data-act="sendauto">Let the LMS send it for me</button></div>`}</div>
     ${isRP() ? `<div class="xcard xstack"><h3>3 · What happens next</h3><p class="small">${category(overall) === 'Ready' || /^Ready/.test(cat) ? 'Ready — no Teacher Activity Tracker entry is needed for a role play. It shows as <b>Ready</b> in the FO audit → Role-play readiness.' : `Run the role play again by <b>${esc(fmtD(OBS.nextDate))}</b>. It shows in the FO audit → Role-play readiness until the teacher is Ready.`}</p>
       <div class="xrow"><button class="xbtn" data-act="rpagain">Score another role play for ${esc(subj.name.split(' ')[0])}</button></div></div>` : ''}
-    ${hire || isRP() ? '' : `<div class="xcard xstack" style="border-color:${entered ? 'var(--green-2)' : 'var(--line)'}" ${sent ? '' : 'aria-disabled="true"'}>
+    ${!hire && isTrial() ? trialRecordHtml(subj, aspects.map(a => ({ name:a.name, score:num(a.score) })), res, entered, sent, cat, num(overall)) : ''}
+    ${hire || isRP() || isTrial() ? '' : `<div class="xcard xstack" style="border-color:${entered ? 'var(--green-2)' : 'var(--line)'}" ${sent ? '' : 'aria-disabled="true"'}>
       <div class="xrow xbetween"><h3>3 · Put the score in the Teacher Activity Tracker</h3>${entered ? '<span class="xpill good">Done</span>' : '<span class="xpill warn">To do</span>'}</div>
       <p class="muted small">The Tracker is where your real FO data and your daily activity are counted. Same steps as FO step 5: find the FO row, press Input, fill these in, Save. Then confirm here.</p>
       <div class="xtbl"><table><tbody>
@@ -4222,7 +4241,7 @@ function vAudit(){
     ${fos.slice(0, 40).map(l => { const f = flag(l); return `<tr><td class="mono small">${esc(l.date)}</td><td>${esc(l.teacher)}</td>${u.admin ? `<td class="small">${esc(l.observer || l.observerEmail)}</td>` : ''}<td class="small">${esc(l.rubric)}</td>
       <td class="n">${l.overall ? fmtOv(l.overall) : '—'}</td><td class="n">${l.notes}</td><td class="n">${l.changed || 0}</td>
       <td>${f.length ? f.map(x => `<span class="xpill ${x[1]}">${x[0]}</span>`).join(' ') : '<span class="xpill good">Complete</span>'}</td>
-      <td class="n">${l.emailed && !l.tracker && l.observerEmail === u.email ? `<button class="xbtn sm" data-act="tracker" data-id="${esc(l.id)}">Mark in Tracker</button>` : l.sheet ? `<a class="xbtn sm ghost" href="${esc(l.sheet)}" target="_blank" rel="noopener">Sheet ↗</a>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="9" class="muted">No observations yet.</td></tr>`}
+      <td class="n">${l.emailed && !l.tracker && l.observerEmail === u.email ? `<button class="xbtn sm" data-act="tracker" data-id="${esc(l.id)}"${/trial|mpt/i.test(l.rubric || '') ? ' data-trial="1">Mark as recorded' : '>Mark in Tracker'}</button>` : l.sheet ? `<a class="xbtn sm ghost" href="${esc(l.sheet)}" target="_blank" rel="noopener">Sheet ↗</a>` : ''}</td></tr>`; }).join('') || `<tr><td colspan="9" class="muted">No observations yet.</td></tr>`}
     </tbody></table></div>
     <p class="muted small">"Changed" counts the items where the observer changed the suggested score. A high number is fine when the comments explain it.</p>
   </section>
@@ -4374,7 +4393,7 @@ const OBS_ACTS = {
   resetsug: a => { const st = OBS.items[a.dataset.id]; st.auto = true; st.edited = false; syncItem(a.dataset.id); touch(); rerender(); },
   another: () => { clearDraft(); OBS = newObs(OBS.rk); rerender(false); window.scrollTo(0,0); },
   cp: a => copy(a.dataset.v),
-  tracker: a => { const id = a.dataset.id; a.disabled = true; api('markTrackerEntered', id).then(() => { const l = S.log.find(x => x.id === id); if (l) l.tracker = true; toast('Marked as entered in the Tracker'); rerender(); }).catch(err => { a.disabled = false; toast(err.message || err); }); },
+  tracker: a => { const id = a.dataset.id; a.disabled = true; api('markTrackerEntered', id).then(() => { const l = S.log.find(x => x.id === id); if (l) l.tracker = true; toast(a.dataset.trial ? 'Marked as recorded' : 'Marked as entered in the Tracker'); rerender(); }).catch(err => { a.disabled = false; toast(err.message || err); }); },
   obsT: a => { const t = S.teachers.find(x => x.nrp === a.dataset.nrp); if (OBS && OBS.notes.length && OBS.step !== 'done'){ toast('Finish or discard your current draft first'); go('observe'); return; } OBS = newObs('FO'); OBS.subject = t; touch(); go('observe'); }
 };
 Object.assign(OBS_ACTS, {
@@ -6737,7 +6756,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.73 · 21 Dec 2026';
+const TL_BUILD = 'v14.74 · 21 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
@@ -7469,10 +7488,10 @@ const ACT_DOMAINS = {
     ['People development & mentorship', 15, 'Coaching frequency, observation feedback quality, PIP and Emerging teacher support, spotting future leaders', 'Coaching log, observation forms, PIP records, nomination records'],
     ['Persona, passion & adaptability', 20, 'Role-model teaching, initiative and problem-solving, adapting to change, professional conduct, passion for learners', 'CM observation, peer 360°, teacher ratings, student feedback']] };
 const ACT_SCALE = [['4 · Exemplary', 'Specific, repeated, documented evidence. Not on impression alone.'], ['3 · Proficient', 'Steady, reliable work. Small gaps fixed without being told.'], ['2 · Developing', 'Meets part of what is expected. Coaching or follow-up needed.'], ['1 · Below Standard', 'Little or no evidence. Needs a documented example. Active support required.']];
-const ACT_RUBRIC = TLINK(9);
+const ACT_RUBRIC = TLINK(10);
 const ACT_DOCS = {
-  TL: [['Teacher Leader review guidelines', TLINK(10)], ['Teacher Leader 360° form', TLINK(11)], ['Rubric & 360° framework', ACT_RUBRIC]],
-  ST: [['Senior Teacher review guidelines', TLINK(12)], ['Senior Teacher 360° form', TLINK(13)], ['Rubric & 360° framework', ACT_RUBRIC]] };
+  TL: [['Teacher Leader review guidelines', TLINK(11)], ['Teacher Leader 360° form', TLINK(12)], ['Rubric & 360° framework', ACT_RUBRIC]],
+  ST: [['Senior Teacher review guidelines', TLINK(13)], ['Senior Teacher 360° form', TLINK(14)], ['Rubric & 360° framework', ACT_RUBRIC]] };
 function actScoredHtml(p, open){ const D = ACT_DOMAINS[p.role];
   return `<details class="xcard tsec"${open ? ' open' : ''}><summary><span class="tsec-t">How ${open === null ? 'the role is' : 'I am'} scored</span><span class="mut small">5 domains · each scored 1–4 from the evidence</span><span class="tsec-c" aria-hidden="true"></span></summary><div class="tsec-b">
     <div class="tscroll"><table class="tt actdm"><thead><tr><th>Domain</th><th class="num">Weight</th><th>What is measured</th><th>Where the evidence comes from</th></tr></thead><tbody>${D.map(([n, w, m, e], i) => `<tr><td><b>D${i + 1}</b> ${esc(n)}</td><td class="num">${w}%</td><td>${esc(m)}</td><td class="mut">${esc(e)}</td></tr>`).join('')}</tbody></table></div>
