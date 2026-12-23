@@ -5312,7 +5312,8 @@ function vStaff(){
       <div class="small">${esc(s.type)}${s.type === 'Resigned' ? ` — effective ${esc(fmtD(s.date))} · offboarding form ✓` : s.type === 'Moved center' ? ` → ${esc(s.newCenter)} from ${esc(fmtD(s.date))}` : s.type === 'Title change' ? ` → ${esc(s.newPosition)} from ${esc(fmtD(s.date))}` : ''}${s.note ? ` · <span class="muted">${esc(s.note)}</span>` : ''}</div>
       <div class="muted small">Asked by ${esc(s.by)} on ${esc(fmtD(s.at))}${s.decidedBy ? ` · ${esc(s.status)} by ${esc(s.decidedBy)}${s.decisionNote ? ': ' + esc(s.decisionNote) : ''}` : ''}</div></div>
     <div class="xrow">${s.status === 'Pending' && me.ld ? (LD.rej === s.id ? `<input class="xinput" data-ldrej placeholder="Why not?" style="width:180px"><button class="xbtn sm" data-act="ld_rejdo" data-id="${esc(s.id)}">Reject</button>` : `<button class="xbtn sm primary" data-act="ld_appr" data-id="${esc(s.id)}" ${LD.busy ? 'disabled' : ''}>Approve &amp; update</button><button class="xbtn sm ghost" data-act="ld_rej" data-id="${esc(s.id)}">Reject</button>`) : `<span class="nhpill ${s.status === 'Approved' ? 'good' : s.status === 'Rejected' ? 'mute' : 'warn'}">${esc(s.status)}</span>`}</div></div>`;
-  return `<div class="xstack"><p class="muted small" style="margin:0">Tell L&amp;D when a teacher resigned, moved or got a new title. L&amp;D gets an e-mail, approves it here, and the teacher list is updated for everyone.${me.ld ? ' When a resignation is approved and the last day has passed, the teacher moves from the Teachers tab to the <b>Former teachers</b> tab (kept there, not deleted, and not added back by the daily sync). Later last days move on that day.' : ''}</p>
+  return `${me.ld ? `<div class="xcard xrow xbetween" style="align-items:center"><div><b>Teacher list sync</b><div class="muted small">Adds new active teachers from the Teacher Database and new hires from STAR. When a STAR new hire gets their PAB NRP, their observations move to it and the temporary NEW-… row is removed. Runs every day at 06:00.</div>${LD.syncMsg ? `<div class="small" style="margin-top:6px;white-space:pre-line">${esc(LD.syncMsg)}</div>` : ''}</div>
+    <button class="xbtn" data-act="ld_sync" ${LD.syncing ? 'disabled' : ''}>${LD.syncing ? 'Syncing…' : 'Sync teachers now'}</button></div>` : ''}<div class="xstack"><p class="muted small" style="margin:0">Tell L&amp;D when a teacher resigned, moved or got a new title. L&amp;D gets an e-mail, approves it here, and the teacher list is updated for everyone.${me.ld ? ' When a resignation is approved and the last day has passed, the teacher moves from the Teachers tab to the <b>Former teachers</b> tab (kept there, not deleted, and not added back by the daily sync). Later last days move on that day.' : ''}</p>
     ${LD.bulk && LD.bulk.failed && LD.bulk.failed.length ? `<div class="callout warn">${LD.bulk.done} approved. These need a look:<ul style="margin:6px 0 0 18px">${LD.bulk.failed.map(x => `<li>${esc(x)}</li>`).join('')}</ul><button class="xbtn sm ghost" data-act="ld_bulkok">OK</button></div>` : ''}
     ${f ? `<section class="xcard xstack"><h3>Ask for a change</h3>
       ${t ? `<div class="tsel"><div><span class="eyebrow">Teacher</span><b>${esc(t.name)}</b><span class="muted small">${esc(t.nrp)} · ${esc(t.position || '')} · ${esc(t.center)}</span></div><button class="xbtn sm" data-act="ld_sfun">Change</button></div>`
@@ -6331,6 +6332,11 @@ document.addEventListener('input', e => { const k = e.target.dataset && e.target
 document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.anf; if (k === 'news') ANN.f.news = e.target.checked; });
 Object.assign(LD_ACTS, {
   ann_reload: () => { ANN.loaded = false; ANN.err = ''; rerender(); },
+  ld_sync: () => { if (LD.syncing) return; LD.syncing = true; LD.syncMsg = ''; rerender();
+    api('syncTeachersNow').then(t => { const r = JSON.parse(t);
+      LD.syncMsg = `Added ${r.added} from the Teacher Database · ${r.star} new hires from STAR · ${r.linked} moved to their PAB NRP · ${r.removed} duplicate NEW-… rows removed${r.skipped.length ? '\nNot added: ' + r.skipped.slice(0, 8).join('; ') + (r.skipped.length > 8 ? ' …' : '') : ''}`;
+      toast('Teacher list synced'); }).catch(e => { LD.syncMsg = 'Sync failed: ' + (e.message || e); })
+      .then(() => { LD.syncing = false; rerender(); }); },
   ann_g: a => { const g = ANN.f.groups, k = a.dataset.v; ANN.f.groups = g.includes(k) ? g.filter(x => x !== k) : g.concat(k); ANN.sure = false; rerender(); },
   ann_cmode: a => { ANN.f.cmode = a.dataset.v; ANN.sure = false; rerender(); },
   ann_c: a => { const c = ANN.f.centers, k = a.dataset.v; ANN.f.centers = c.includes(k) ? c.filter(x => x !== k) : c.concat(k); ANN.sure = false; rerender(); },
@@ -6756,7 +6762,7 @@ document.addEventListener('change', e => {
 /* ===================== TEACHER PERFORMANCE (L&D overview, all centers) ===================== */
 /* For the people in Settings → performance_dashboard_emails (and admins): every teacher in every center —
    latest FO and trend, FO coverage (TL compliance), role-play readiness, PIP and renewal — per center and per teacher. */
-const TL_BUILD = 'v14.74 · 21 Dec 2026';
+const TL_BUILD = 'v14.75 · 23 Dec 2026';
 /* L&D can preview the page exactly as a center team sees it (same filtering the server does for a TL / CM). */
 function perfMode(){ return PERF.preview || PERF.scope === 'center' ? 'center' : 'all'; }
 function perfMine(){ return PERF.preview ? [PERF.preview] : (PERF.myCenters || []); }
